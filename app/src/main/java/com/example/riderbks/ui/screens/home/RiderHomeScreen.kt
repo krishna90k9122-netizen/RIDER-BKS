@@ -24,11 +24,8 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -69,9 +66,7 @@ fun RiderHomeScreen(
     onSeeAllOrders: () -> Unit,
     onResumeActiveTrip: () -> Unit,
     onOpenEarnings: () -> Unit,
-    onOpenFeatures: () -> Unit,
-    onMarkNotificationsRead: () -> Unit,
-    onSimulateIncomingOrder: () -> Unit
+    onMarkNotificationsRead: () -> Unit
 ) {
     var showNotifications by remember { mutableStateOf(false) }
 
@@ -84,19 +79,50 @@ fun RiderHomeScreen(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Header Bar
+        // Top Header Bar (Clean: Rider Greeting left, Notification Bell right — 2-line Key Features removed)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onOpenFeatures) {
-                Icon(
-                    imageVector = Icons.Rounded.Menu,
-                    contentDescription = "Key Features",
-                    tint = BksTheme.colors.textPrimary,
-                    modifier = Modifier.size(28.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BksAvatarInitials(name = state.profile.name, isOnline = state.isOnline, size = 50.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = state.profile.name,
+                        color = BksTheme.colors.textPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggleOnline(!state.isOnline) }
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (state.isOnline) BksGreen else BksTheme.colors.textMuted)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (state.isOnline) "Online" else "Offline",
+                            color = if (state.isOnline) BksGreen else BksTheme.colors.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = BksTheme.colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
 
             Box {
@@ -130,50 +156,6 @@ fun RiderHomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
-            }
-        }
-
-        // Profile Greeting Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BksAvatarInitials(name = state.profile.name, isOnline = state.isOnline, size = 54.dp)
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = state.profile.name,
-                    color = BksTheme.colors.textPrimary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onToggleOnline(!state.isOnline) }
-                        .padding(vertical = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (state.isOnline) BksGreen else BksTheme.colors.textMuted)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (state.isOnline) "Online" else "Offline",
-                        color = if (state.isOnline) BksGreen else BksTheme.colors.textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = BksTheme.colors.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
         }
@@ -241,27 +223,27 @@ fun RiderHomeScreen(
             }
         }
 
-        // 3-Column KPI Stat Cards
+        // 2-Column Today's Orders KPI Row (Rating removed — strictly Today's Delivered & In Progress)
+        Text(
+            text = "Today's Summary",
+            color = BksTheme.colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             HomeStatTile(
                 icon = Icons.Rounded.TwoWheeler,
                 value = state.deliveredToday.toString(),
-                label = "Delivered",
+                label = "Delivered Today",
                 modifier = Modifier.weight(1f)
             )
             HomeStatTile(
                 icon = Icons.Rounded.Schedule,
                 value = state.inProgressCount.toString(),
                 label = "In Progress",
-                modifier = Modifier.weight(1f)
-            )
-            HomeStatTile(
-                icon = Icons.Rounded.Star,
-                value = String.format("%.1f", state.profile.rating),
-                label = "Rating",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -422,38 +404,6 @@ fun RiderHomeScreen(
                         tint = BksTheme.colors.textSecondary
                     )
                 }
-            }
-        }
-
-        // Quick Demo Alert Trigger Button
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onSimulateIncomingOrder),
-            color = BksTheme.colors.cardElevated,
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.NotificationsActive,
-                    contentDescription = null,
-                    tint = BksYellow,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Preview Incoming Order Ring Alert (30s)",
-                    color = BksTheme.colors.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
 

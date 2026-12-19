@@ -3,7 +3,6 @@ package com.example.riderbks.ui.screens.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,16 +21,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.riderbks.data.RiderUiState
 import com.example.riderbks.ui.components.BksAvatarInitials
 import com.example.riderbks.ui.components.BksCard
+import com.example.riderbks.ui.components.BksPrimaryButton
 import com.example.riderbks.ui.components.BksTopBar
 import com.example.riderbks.ui.theme.BksGreen
 import com.example.riderbks.ui.theme.BksGreenSoft
@@ -60,13 +69,19 @@ import com.example.riderbks.ui.theme.BksYellow
 @Composable
 fun RiderProfileScreen(
     state: RiderUiState,
-    onOpenSettings: () -> Unit,
+    onToggleOnline: (Boolean) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
+    onCycleLanguage: () -> Unit,
+    onUpdateServerConfig: (demoMode: Boolean, baseUrl: String) -> Unit,
     onOpenSupport: () -> Unit,
     onOpenKyc: () -> Unit,
     onLogout: () -> Unit
 ) {
     val profile = state.profile
     var detailDialog by remember { mutableStateOf<Pair<String, List<Pair<String, String>>>?>(null) }
+    var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showServerDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -75,68 +90,59 @@ fun RiderProfileScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
-        BksTopBar(
-            title = "My Profile",
-            trailing = {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Settings",
-                        tint = BksTheme.colors.textPrimary
-                    )
-                }
-            }
-        )
+        BksTopBar(title = "My Profile")
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            BksAvatarInitials(name = profile.name, isOnline = state.isOnline, size = 96.dp)
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = profile.name,
-                color = BksTheme.colors.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "Rider ID: ${profile.riderCode}",
-                color = BksTheme.colors.textSecondary,
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (profile.isVerified) BksGreenSoft else BksTheme.colors.cardElevated)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Verified,
-                    contentDescription = null,
-                    tint = if (profile.isVerified) BksGreen else BksYellow,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(5.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BksAvatarInitials(name = profile.name, isOnline = state.isOnline, size = 90.dp)
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = if (profile.isVerified) "Verified" else profile.kycStatus.label,
-                    color = if (profile.isVerified) BksGreen else BksYellow,
-                    fontSize = 12.sp,
+                    text = profile.name,
+                    color = BksTheme.colors.textPrimary,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Rider ID: ${profile.riderCode}",
+                    color = BksTheme.colors.textSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (profile.isVerified) BksGreenSoft else BksTheme.colors.cardElevated)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Verified,
+                        contentDescription = null,
+                        tint = if (profile.isVerified) BksGreen else BksYellow,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (profile.isVerified) "Verified" else profile.kycStatus.label,
+                        color = if (profile.isVerified) BksGreen else BksYellow,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
-            Spacer(Modifier.height(22.dp))
-
+            // Account & Vehicle Card
             BksCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 6.dp)
+                contentPadding = PaddingValues(vertical = 4.dp)
             ) {
                 ProfileRow(
                     icon = Icons.Rounded.Person,
@@ -179,8 +185,80 @@ fun RiderProfileScreen(
                 RowDivider()
                 ProfileRow(
                     icon = Icons.Rounded.Description,
-                    title = "Documents",
+                    title = "Documents & Registration",
                     onClick = onOpenKyc
+                )
+            }
+
+            // Merged Settings / App Preferences Card
+            BksCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                ProfileToggleRow(
+                    icon = Icons.Rounded.CheckCircle,
+                    iconTint = BksGreen,
+                    label = "Online Status",
+                    checked = state.isOnline,
+                    onCheckedChange = onToggleOnline
+                )
+                RowDivider()
+                ProfileToggleRow(
+                    icon = Icons.Rounded.Notifications,
+                    label = "Notifications",
+                    checked = state.notificationsEnabled,
+                    onCheckedChange = onToggleNotifications
+                )
+                RowDivider()
+                ProfileRow(
+                    icon = Icons.Rounded.Language,
+                    title = "Language",
+                    trailingValue = state.languageLabel,
+                    onClick = onCycleLanguage
+                )
+                RowDivider()
+                ProfileToggleRow(
+                    icon = Icons.Rounded.DarkMode,
+                    label = "Dark Mode",
+                    checked = state.darkModeEnabled,
+                    onCheckedChange = onToggleDarkMode
+                )
+            }
+
+            // Merged Backend, Legal, Support & Logout Card
+            BksCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                ProfileRow(
+                    icon = Icons.Rounded.Storage,
+                    title = "Backend & Demo Mode",
+                    trailingValue = if (state.isDemoMode) "Demo" else "Live API",
+                    onClick = { showServerDialog = true }
+                )
+                RowDivider()
+                ProfileRow(
+                    icon = Icons.Rounded.Info,
+                    title = "About BKS Rider",
+                    onClick = {
+                        infoDialog = "About BKS Rider" to "BKS Rider v1.0 — Jamshedpur bike & auto hyperlocal delivery partner app."
+                    }
+                )
+                RowDivider()
+                ProfileRow(
+                    icon = Icons.Rounded.Lock,
+                    title = "Privacy Policy",
+                    onClick = {
+                        infoDialog = "Privacy Policy" to "Live GPS is shared only while you are Online or actively fulfilling a delivery order. Mock GPS is blocked for rider safety."
+                    }
+                )
+                RowDivider()
+                ProfileRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Terms & Conditions",
+                    onClick = {
+                        infoDialog = "Terms & Conditions" to "Delivery PIN verification is mandatory for all drops. COD collected cash is tracked in your Rider Wallet ledger."
+                    }
                 )
                 RowDivider()
                 ProfileRow(
@@ -197,7 +275,13 @@ fun RiderProfileScreen(
                     onClick = onLogout
                 )
             }
-            Spacer(Modifier.height(16.dp))
+
+            BksPrimaryButton(
+                text = "Contact Support",
+                onClick = onOpenSupport,
+                leadingIcon = Icons.Rounded.SupportAgent
+            )
+            Spacer(Modifier.height(10.dp))
         }
     }
 
@@ -228,12 +312,84 @@ fun RiderProfileScreen(
             }
         )
     }
+
+    if (showServerDialog) {
+        var draftUrl by remember { mutableStateOf(state.apiBaseUrl) }
+        var draftDemo by remember { mutableStateOf(state.isDemoMode) }
+
+        AlertDialog(
+            onDismissRequest = { showServerDialog = false },
+            containerColor = BksTheme.colors.surface,
+            title = {
+                Text("Backend Connection", color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Use Demo Mode", color = BksTheme.colors.textPrimary)
+                        Switch(
+                            checked = draftDemo,
+                            onCheckedChange = { draftDemo = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = BksYellow)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = draftUrl,
+                        onValueChange = { draftUrl = it },
+                        label = { Text("API Base URL") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Connects to /api/rider/* endpoints (e.g. http://10.0.2.2:4000/ for emulator).",
+                        color = BksTheme.colors.textMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateServerConfig(draftDemo, draftUrl)
+                        showServerDialog = false
+                    }
+                ) {
+                    Text("Save", color = BksYellow, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showServerDialog = false }) {
+                    Text("Cancel", color = BksTheme.colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    infoDialog?.let { (title, body) ->
+        AlertDialog(
+            onDismissRequest = { infoDialog = null },
+            containerColor = BksTheme.colors.surface,
+            title = { Text(title, color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(body, color = BksTheme.colors.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = { infoDialog = null }) {
+                    Text("OK", color = BksYellow, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun ProfileRow(
     icon: ImageVector,
     title: String,
+    trailingValue: String? = null,
     iconTint: Color = BksTheme.colors.textPrimary,
     titleColor: Color = BksTheme.colors.textPrimary,
     onClick: () -> Unit
@@ -254,10 +410,54 @@ private fun ProfileRow(
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
+        if (!trailingValue.isNullOrBlank()) {
+            Text(
+                text = trailingValue,
+                color = BksTheme.colors.textSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = BksTheme.colors.textMuted
+        )
+    }
+}
+
+@Composable
+private fun ProfileToggleRow(
+    icon: ImageVector,
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    iconTint: Color = BksTheme.colors.textPrimary
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            color = BksTheme.colors.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = BksGreen,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = BksTheme.colors.border
+            )
         )
     }
 }

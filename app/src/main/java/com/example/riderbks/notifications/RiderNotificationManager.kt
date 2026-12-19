@@ -7,8 +7,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.example.riderbks.MainActivity
 import com.example.riderbks.R
@@ -26,6 +30,78 @@ object RiderNotificationManager {
 
     const val NOTIFICATION_ID_ONLINE = 1001
     const val NOTIFICATION_ID_INCOMING_ORDER = 2002
+
+    private var activeRingtone: Ringtone? = null
+    private var activeVibrator: Vibrator? = null
+
+    fun startIncomingOrderAlertSoundAndVibration(context: Context) {
+        stopIncomingOrderAlertSoundAndVibration()
+        val appCtx = context.applicationContext
+
+        // 1. Start looping ringtone directly
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            if (uri != null) {
+                val ringtone = RingtoneManager.getRingtone(appCtx, uri)
+                if (ringtone != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        ringtone.isLooping = true
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        ringtone.audioAttributes = AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    }
+                    ringtone.play()
+                    activeRingtone = ringtone
+                }
+            }
+        } catch (_: Exception) {
+            // Silently ignore if ringtone audio focus is unavailable
+        }
+
+        // 2. Start continuous repeating vibration
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val mgr = appCtx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                mgr?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+
+            if (vibrator != null && vibrator.hasVibrator()) {
+                val pattern = longArrayOf(0, 600, 350, 600, 350)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(pattern, 0)
+                }
+                activeVibrator = vibrator
+            }
+        } catch (_: Exception) {
+            // Silently ignore if vibrator permission/hardware is unavailable
+        }
+    }
+
+    fun stopIncomingOrderAlertSoundAndVibration() {
+        try {
+            activeRingtone?.stop()
+        } catch (_: Exception) {
+        } finally {
+            activeRingtone = null
+        }
+
+        try {
+            activeVibrator?.cancel()
+        } catch (_: Exception) {
+        } finally {
+            activeVibrator = null
+        }
+    }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -151,6 +227,7 @@ object RiderNotificationManager {
     }
 
     fun cancelIncomingOrderAlert(context: Context) {
+        stopIncomingOrderAlertSoundAndVibration()
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID_INCOMING_ORDER)
     }

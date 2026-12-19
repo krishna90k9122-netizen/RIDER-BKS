@@ -41,12 +41,30 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<RiderUiState> = _uiState.asStateFlow()
 
     private var countdownJob: Job? = null
+    private var autoOfferJob: Job? = null
+    private var hasAutoOfferedThisOnlineCycle = false
 
     fun markOnboardingDone() {
         prefs.hasSeenOnboarding = true
     }
 
     fun hasSeenOnboarding(): Boolean = prefs.hasSeenOnboarding
+
+    fun scheduleAutoIncomingOrder(delayMs: Long = 4500L) {
+        if (hasAutoOfferedThisOnlineCycle) return
+        val state = _uiState.value
+        if (!state.isDemoMode || !state.isLoggedIn || !state.isOnline || state.incomingOffer != null) return
+        autoOfferJob?.cancel()
+        autoOfferJob = viewModelScope.launch {
+            delay(delayMs)
+            val current = _uiState.value
+            if (current.isDemoMode && current.isLoggedIn && current.isOnline && current.incomingOffer == null) {
+                hasAutoOfferedThisOnlineCycle = true
+                val nextOffer = current.availableOffers.firstOrNull() ?: DemoDataFactory.sampleOffers().first()
+                triggerIncomingOrder(nextOffer)
+            }
+        }
+    }
 
     fun clearBanner() {
         _uiState.update { it.copy(statusBannerMessage = null) }
@@ -106,6 +124,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         prefs.isLoggedIn = true
         prefs.demoMode = true
         prefs.isOnline = true
+        hasAutoOfferedThisOnlineCycle = false
         _uiState.update {
             it.copy(
                 isLoggedIn = true,
@@ -115,37 +134,52 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 activeOrder = it.activeOrder ?: DemoDataFactory.sampleActiveOrder()
             )
         }
+        scheduleAutoIncomingOrder(delayMs = 4500L)
     }
 
     fun submitKyc(
         name: String,
+        phone: String,
+        email: String,
         serviceType: ServiceType,
         vehiclePlate: String,
         vehicleModel: String,
         dlNumber: String,
         rcNumber: String,
         aadhaarLast4: String,
+        bankAccount: String,
+        bankIfsc: String,
         onComplete: () -> Unit
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             repository.submitKyc(name, serviceType, vehiclePlate, vehicleModel, dlNumber, rcNumber, aadhaarLast4)
                 .onSuccess { newStatus ->
+                    val maskedBank = if (bankAccount.length >= 4) {
+                        "BANK •••• ${bankAccount.takeLast(4)}"
+                    } else {
+                        _uiState.value.profile.bankAccountMasked
+                    }
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,
+                            isLoggedIn = true,
                             profile = state.profile.copy(
                                 name = name.ifBlank { state.profile.name },
+                                phone = if (phone.length >= 10) "+91 $phone" else state.profile.phone,
+                                email = email.ifBlank { state.profile.email },
                                 serviceType = serviceType,
                                 vehiclePlate = vehiclePlate.ifBlank { state.profile.vehiclePlate },
                                 vehicleModel = vehicleModel.ifBlank { state.profile.vehicleModel },
-                                dlNumber = dlNumber,
-                                rcNumber = rcNumber,
-                                aadhaarLast4 = aadhaarLast4,
+                                dlNumber = dlNumber.ifBlank { state.profile.dlNumber },
+                                rcNumber = rcNumber.ifBlank { state.profile.rcNumber },
+                                aadhaarLast4 = aadhaarLast4.ifBlank { state.profile.aadhaarLast4 },
+                                bankAccountMasked = maskedBank,
+                                bankIfsc = bankIfsc.ifBlank { state.profile.bankIfsc },
                                 kycStatus = newStatus,
                                 isVerified = newStatus == KycStatus.VERIFIED
                             ),
-                            statusBannerMessage = "KYC submitted! Verification pending."
+                            statusBannerMessage = "Registration submitted! Verification pending."
                         )
                     }
                     onComplete()
@@ -188,12 +222,15 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(isOnline = online) }
                     val ctx = getApplication<Application>()
                     if (online) {
+                        hasAutoOfferedThisOnlineCycle = false
                         RiderLocationForegroundService.start(
                             ctx,
                             orderId = state.activeOrder?.id,
                             orderCode = state.activeOrder?.orderCode
                         )
+                        scheduleAutoIncomingOrder(delayMs = 4000L)
                     } else {
+                        autoOfferJob?.cancel()
                         RiderLocationForegroundService.stop(ctx)
                     }
                 }
@@ -458,6 +495,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         countdownJob?.cancel()
+        autoOfferJob?.cancel()
+        hasAutoOfferedThisOnlineCycle = false
+        RiderNotificationManager.stopIncomingOrderAlertSoundAndVibration()
         RiderLocationForegroundService.stop(getApplication())
         prefs.clearSession()
         _uiState.update {
@@ -473,6 +513,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         countdownJob?.cancel()
+        autoOfferJob?.cancel()
+        RiderNotificationManager.stopIncomingOrderAlertSoundAndVibration()
         super.onCleared()
     }
 }

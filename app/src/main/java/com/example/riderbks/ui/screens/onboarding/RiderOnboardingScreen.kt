@@ -2,9 +2,11 @@ package com.example.riderbks.ui.screens.onboarding
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,12 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -30,11 +34,13 @@ import com.example.riderbks.R
 import com.example.riderbks.ui.components.BksOutlinedButton
 import com.example.riderbks.ui.components.BksPrimaryButton
 import com.example.riderbks.ui.components.BksWordmark
+import com.example.riderbks.ui.theme.BksYellow
 
 @Composable
 fun RiderOnboardingScreen(
-    onGetStarted: () -> Unit,
-    onLogin: () -> Unit
+    onRegisterNow: () -> Unit,
+    onLogin: () -> Unit,
+    onSkip: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -67,14 +73,33 @@ fun RiderOnboardingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Top bar with small Skip button on right
             Column(
-                modifier = Modifier.padding(top = 34.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = "Skip",
+                        color = BksYellow,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0x660A0C0F))
+                            .clickable(onClick = onSkip)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
                 BksWordmark(bksFontSize = 46, riderFontSize = 42)
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -91,8 +116,8 @@ fun RiderOnboardingScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 BksPrimaryButton(
-                    text = "Get Started",
-                    onClick = onGetStarted,
+                    text = "Register Now",
+                    onClick = onRegisterNow,
                     trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward
                 )
                 BksOutlinedButton(
