@@ -1,0 +1,312 @@
+package com.example.riderbks.ui.screens.earnings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CurrencyRupee
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.riderbks.data.EarningsRange
+import com.example.riderbks.data.RiderTransaction
+import com.example.riderbks.data.RiderUiState
+import com.example.riderbks.data.TransactionKind
+import com.example.riderbks.ui.components.BksCard
+import com.example.riderbks.ui.theme.BksBlue
+import com.example.riderbks.ui.theme.BksGreen
+import com.example.riderbks.ui.theme.BksPurple
+import com.example.riderbks.ui.theme.BksRed
+import com.example.riderbks.ui.theme.BksTheme
+import com.example.riderbks.ui.theme.BksYellow
+import com.example.riderbks.ui.theme.BksYellowSoft
+
+@Composable
+fun RiderEarningsScreen(
+    state: RiderUiState,
+    onSelectRange: (EarningsRange) -> Unit
+) {
+    val snapshot = state.earnings
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BksTheme.colors.background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BarChart,
+                contentDescription = null,
+                tint = BksTheme.colors.textPrimary,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "Earnings",
+                color = BksTheme.colors.textPrimary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Segmented Range Tabs (Today | This Week | This Month)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            EarningsRange.entries.forEach { range ->
+                val selected = state.selectedEarningsRange == range
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (selected) BksYellow else BksTheme.colors.card)
+                        .clickable { onSelectRange(range) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = range.label,
+                        color = if (selected) Color(0xFF0A0C0F) else BksTheme.colors.textSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Earnings Big Total + Mini Green Ascending Bar Chart
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = "₹${snapshot.totalEarnings.toInt()}",
+                        color = BksTheme.colors.textPrimary,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = null,
+                            tint = BksGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${snapshot.trendPercent}%",
+                            color = BksGreen,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Cash in hand: ₹${snapshot.cashInHand.toInt()}",
+                    color = BksYellow,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.height(64.dp)
+            ) {
+                snapshot.chartBars.forEachIndexed { idx, frac ->
+                    Box(
+                        modifier = Modifier
+                            .width(10.dp)
+                            .height((60.dp * frac.coerceIn(0.18f, 1f)))
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(if (idx == snapshot.chartBars.lastIndex) BksGreen else BksGreen.copy(alpha = 0.65f))
+                    )
+                }
+            }
+        }
+
+        // 2-Stat Row (Completed Orders | Avg. per Order)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BksCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(14.dp)) {
+                Text("Completed Orders", color = BksTheme.colors.textSecondary, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = BksGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = snapshot.completedOrders.toString(),
+                        color = BksTheme.colors.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            BksCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(14.dp)) {
+                Text("Avg. per Order", color = BksTheme.colors.textSecondary, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(BksYellowSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CurrencyRupee,
+                            contentDescription = null,
+                            tint = BksYellow,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "₹${snapshot.avgPerOrder.toInt()}",
+                        color = BksTheme.colors.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+
+        // Recent Transactions Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Recent Transactions",
+                color = BksTheme.colors.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "See All >",
+                color = BksYellow,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        // Transaction List
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            snapshot.transactions.forEach { tx ->
+                TransactionRow(tx = tx)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun TransactionRow(tx: RiderTransaction) {
+    val (icon, bgColor, tint) = when (tx.kind) {
+        TransactionKind.BONUS -> Triple(Icons.Rounded.CheckCircle, BksGreen, Color.White)
+        TransactionKind.ORDER_PAYMENT -> Triple(Icons.Rounded.ShoppingBag, BksBlue, Color.White)
+        TransactionKind.INCENTIVE -> Triple(Icons.Rounded.Star, BksPurple, Color.White)
+        TransactionKind.COD_COLLECTED -> Triple(Icons.Rounded.Payments, BksYellow, Color(0xFF0A0C0F))
+        TransactionKind.COMMISSION -> Triple(Icons.Rounded.CurrencyRupee, BksRed, Color.White)
+        TransactionKind.PAYOUT -> Triple(Icons.Rounded.AccountBalanceWallet, BksBlue, Color.White)
+    }
+
+    BksCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(bgColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tx.title,
+                    color = BksTheme.colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = tx.subtitle,
+                    color = BksTheme.colors.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            Text(
+                text = if (tx.isCredit) "+₹${tx.amount.toInt()}" else "-₹${tx.amount.toInt()}",
+                color = if (tx.isCredit) BksGreen else BksRed,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+}
