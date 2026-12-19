@@ -334,25 +334,27 @@ fun RiderNavGraph(
         }
 
         // Full-Screen Incoming Order Ringing Overlay
+        val incomingOffer = state.incomingOffer
         AnimatedVisibility(
-            visible = state.incomingOffer != null,
+            visible = incomingOffer != null,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            val offer = state.incomingOffer ?: return@AnimatedVisibility
-            IncomingOrderOverlay(
-                order = offer,
-                countdownSec = state.offerCountdownSec,
-                onAccept = {
-                    viewModel.acceptOrder(offer) {
-                        navController.navigate(RiderRoutes.ACTIVE_TRIP) {
-                            launchSingleTop = true
+            if (incomingOffer != null) {
+                IncomingOrderOverlay(
+                    order = incomingOffer,
+                    countdownSec = state.offerCountdownSec,
+                    onAccept = {
+                        viewModel.acceptOrder(incomingOffer) {
+                            navController.navigate(RiderRoutes.ACTIVE_TRIP) {
+                                launchSingleTop = true
+                            }
                         }
-                    }
-                },
-                onReject = { viewModel.rejectOrder(offer) },
-                onDismiss = { viewModel.dismissIncomingOffer(expired = false) }
-            )
+                    },
+                    onReject = { viewModel.rejectOrder(incomingOffer) },
+                    onDismiss = { viewModel.dismissIncomingOffer(expired = false) }
+                )
+            }
         }
 
         if (showChatSheet) {

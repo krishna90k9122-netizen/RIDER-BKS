@@ -1,9 +1,11 @@
 package com.example.riderbks.location
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -92,35 +94,45 @@ class RiderLocationForegroundService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_UPDATE_TRIP -> {
-                activeOrderId = intent.getStringExtra(EXTRA_ORDER_ID)
-                activeOrderCode = intent.getStringExtra(EXTRA_ORDER_CODE)
-                startForegroundWithNotification()
-                restartLocationUpdates()
-            }
             else -> {
+                if (!hasLocationPermission(this)) {
+                    Log.w(TAG, "Skipping foreground location service: location permission not granted.")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 activeOrderId = intent?.getStringExtra(EXTRA_ORDER_ID)
                 activeOrderCode = intent?.getStringExtra(EXTRA_ORDER_CODE)
-                startForegroundWithNotification()
+                val started = startForegroundWithNotification()
+                if (!started) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 restartLocationUpdates()
             }
         }
         return START_STICKY
     }
 
-    private fun startForegroundWithNotification() {
+    private fun startForegroundWithNotification(): Boolean {
         val notification = RiderNotificationManager.buildOnlineNotification(
             context = this,
             activeOrderCode = activeOrderCode
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                RiderNotificationManager.NOTIFICATION_ID_ONLINE,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
-        } else {
-            startForeground(RiderNotificationManager.NOTIFICATION_ID_ONLINE, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    RiderNotificationManager.NOTIFICATION_ID_ONLINE,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(RiderNotificationManager.NOTIFICATION_ID_ONLINE, notification)
+            }
+            true
+        } catch (e: Exception) {
+            // Prevents fatal SecurityException / ForegroundServiceStartNotAllowedException on Android 14+
+            Log.e(TAG, "Could not enter foreground mode: ${e.message}")
+            false
         }
     }
 
@@ -170,7 +182,24 @@ class RiderLocationForegroundService : Service() {
         const val EXTRA_ORDER_ID = "extra_order_id"
         const val EXTRA_ORDER_CODE = "extra_order_code"
 
+        fun hasLocationPermission(context: Context): Boolean {
+            val fine = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            return fine || coarse
+        }
+
         fun start(context: Context, orderId: String? = null, orderCode: String? = null) {
+            // Never launch a location foreground service without runtime location permission (Android 14+ crashes!)
+            if (!hasLocationPermission(context)) {
+                Log.w(TAG, "Location permission not granted yet; deferring foreground tracking.")
+                return
+            }
             val intent = Intent(context, RiderLocationForegroundService::class.java).apply {
                 action = if (orderId != null) ACTION_UPDATE_TRIP else ACTION_START
                 putExtra(EXTRA_ORDER_ID, orderId)
