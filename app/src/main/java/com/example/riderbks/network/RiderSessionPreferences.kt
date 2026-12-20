@@ -36,8 +36,14 @@ class RiderSessionPreferences(context: Context) {
         set(value) = prefs.edit().putString(KEY_LANGUAGE, value).apply()
 
     var apiBaseUrl: String
-        get() = prefs.getString(KEY_BASE_URL, BuildConfig.DEFAULT_BASE_URL)
-            ?: BuildConfig.DEFAULT_BASE_URL
+        get() {
+            val saved = prefs.getString(KEY_BASE_URL, null)
+            return if (saved.isNullOrBlank() || saved.contains("10.0.2.2")) {
+                BuildConfig.DEFAULT_BASE_URL
+            } else {
+                saved
+            }
+        }
         set(value) = prefs.edit().putString(KEY_BASE_URL, value).apply()
 
     var activeOrderCode: String?

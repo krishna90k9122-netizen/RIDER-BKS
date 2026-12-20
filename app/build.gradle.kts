@@ -17,7 +17,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "DEFAULT_BASE_URL", "\"http://10.0.2.2:5050/\"")
+        buildConfigField("String", "DEFAULT_BASE_URL", "\"https://bks-02dc.onrender.com/\"")
     }
 
     buildTypes {
