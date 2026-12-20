@@ -252,6 +252,8 @@ fun RiderNavGraph(
                     RiderHomeScreen(
                         state = state,
                         onToggleOnline = ::requestOnlineWithPermissions,
+                        onCheckVerificationStatus = { viewModel.refreshProfileAndCheckVerification() },
+                        onOpenKyc = { navController.navigate(RiderRoutes.KYC) },
                         onOpenOrderOffer = { offer -> viewModel.triggerIncomingOrder(offer) },
                         onSeeAllOrders = { navController.navigate(RiderRoutes.ORDERS) },
                         onResumeActiveTrip = { navController.navigate(RiderRoutes.ACTIVE_TRIP) },
@@ -308,6 +310,7 @@ fun RiderNavGraph(
                     RiderProfileScreen(
                         state = state,
                         onToggleOnline = ::requestOnlineWithPermissions,
+                        onCheckVerificationStatus = { viewModel.refreshProfileAndCheckVerification() },
                         onToggleNotifications = viewModel::toggleNotifications,
                         onToggleDarkMode = viewModel::toggleDarkMode,
                         onCycleLanguage = viewModel::cycleLanguage,

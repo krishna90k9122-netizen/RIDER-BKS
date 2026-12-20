@@ -70,6 +70,7 @@ import com.example.riderbks.ui.theme.BksYellow
 fun RiderProfileScreen(
     state: RiderUiState,
     onToggleOnline: (Boolean) -> Unit,
+    onCheckVerificationStatus: () -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onCycleLanguage: () -> Unit,
@@ -120,6 +121,7 @@ fun RiderProfileScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (profile.isVerified) BksGreenSoft else BksTheme.colors.cardElevated)
+                        .clickable { onCheckVerificationStatus() }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -131,7 +133,7 @@ fun RiderProfileScreen(
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (profile.isVerified) "Verified" else profile.kycStatus.label,
+                        text = if (profile.isVerified) "Verified" else "${profile.kycStatus.label} • Tap to Refresh",
                         color = if (profile.isVerified) BksGreen else BksYellow,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold

@@ -57,10 +57,12 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshAllData() {
         if (prefs.riderToken.isNullOrBlank()) return
         viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
             repository.fetchProfile()
                 .onSuccess { res ->
                     _uiState.update { state ->
                         state.copy(
+                            isLoading = false,
                             profile = res.rider,
                             isOnline = res.isOnline,
                             deliveredToday = res.deliveredToday,
@@ -72,6 +74,14 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                             getApplication(),
                             orderId = _uiState.value.activeOrder?.id,
                             orderCode = _uiState.value.activeOrder?.orderCode
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusBannerMessage = err.message ?: "Unable to connect to server"
                         )
                     }
                 }
@@ -314,12 +324,6 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleOnline(newValue: Boolean) {
         val state = _uiState.value
-        if (newValue && !state.profile.isVerified) {
-            _uiState.update {
-                it.copy(statusBannerMessage = "Complete KYC verification before going Online.")
-            }
-            return
-        }
         if (!newValue && state.activeOrder != null) {
             _uiState.update {
                 it.copy(statusBannerMessage = "Finish your active delivery (${state.activeOrder.orderCode}) before going offline.")
@@ -328,9 +332,51 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
+            // If going Online and local state says not verified, re-check live server FIRST
+            // so riders just approved in Neon unlock Go Online on the very first tap!
+            var verified = state.profile.isVerified
+            if (newValue && !verified) {
+                _uiState.update { it.copy(isLoading = true) }
+                val fresh = repository.fetchProfile()
+                fresh.onSuccess { res ->
+                    verified = res.rider.isVerified
+                    _uiState.update { s ->
+                        s.copy(
+                            profile = res.rider,
+                            deliveredToday = res.deliveredToday,
+                            inProgressCount = res.inProgressCount
+                        )
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusBannerMessage = err.message ?: "Unable to verify status with server."
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            if (newValue && !verified) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        statusBannerMessage = "KYC still PENDING (${it.profile.riderCode}). Approve in Neon DB and tap Check Status."
+                    )
+                }
+                return@launch
+            }
+
             repository.setOnlineStatus(newValue, state.riderLat, state.riderLng)
                 .onSuccess { online ->
-                    _uiState.update { it.copy(isOnline = online) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isOnline = online,
+                            statusBannerMessage = if (online) "You are now Online!" else "You are now Offline"
+                        )
+                    }
                     val ctx = getApplication<Application>()
                     if (online) {
                         alertedOfferCodes.clear()
@@ -346,7 +392,10 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(statusBannerMessage = err.message ?: "Could not change status")
+                        it.copy(
+                            isLoading = false,
+                            statusBannerMessage = err.message ?: "Could not change status"
+                        )
                     }
                 }
         }

@@ -23,11 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -62,6 +66,8 @@ import com.example.riderbks.ui.theme.BksYellowSoft
 fun RiderHomeScreen(
     state: RiderUiState,
     onToggleOnline: (Boolean) -> Unit,
+    onCheckVerificationStatus: () -> Unit,
+    onOpenKyc: () -> Unit,
     onOpenOrderOffer: (DeliveryOrder) -> Unit,
     onSeeAllOrders: () -> Unit,
     onResumeActiveTrip: () -> Unit,
@@ -155,6 +161,84 @@ fun RiderHomeScreen(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                }
+            }
+        }
+
+        // Verification Pending Banner (shown prominently whenever Rider is NOT verified yet)
+        if (!state.profile.isVerified) {
+            BksCard(
+                modifier = Modifier.fillMaxWidth(),
+                backgroundColor = BksYellowSoft,
+                borderColor = BksYellow.copy(alpha = 0.7f),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(BksYellow),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HourglassTop,
+                            contentDescription = null,
+                            tint = Color(0xFF0A0C0F),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (state.profile.riderCode.isNotBlank()) {
+                                "Verification Pending • ${state.profile.riderCode}"
+                            } else {
+                                "Verification Pending"
+                            },
+                            color = BksYellow,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = state.profile.email.ifBlank {
+                                "Complete KYC or wait for admin approval to go Online."
+                            },
+                            color = BksTheme.colors.textPrimary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onCheckVerificationStatus,
+                        enabled = !state.isLoading,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BksYellow,
+                            contentColor = Color(0xFF0A0C0F)
+                        ),
+                        contentPadding = PaddingValues(vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (state.isLoading) "Checking..." else "Check Status",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    TextButton(onClick = onOpenKyc) {
+                        Text("Edit KYC", color = BksYellow, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
