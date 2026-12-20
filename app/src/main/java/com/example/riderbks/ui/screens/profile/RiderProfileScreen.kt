@@ -346,7 +346,7 @@ fun RiderProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Connects to /api/rider/* endpoints (e.g. http://10.0.2.2:4000/ for emulator).",
+                        text = "Connects to /api/rider/* endpoints (e.g. http://10.0.2.2:5050/ for emulator).",
                         color = BksTheme.colors.textMuted,
                         fontSize = 11.sp
                     )
