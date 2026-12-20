@@ -57,7 +57,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.riderbks.data.DeliveryOrder
-import com.example.riderbks.data.DemoDataFactory
 import com.example.riderbks.data.OrderStatus
 import com.example.riderbks.ui.components.BksPrimaryButton
 import com.example.riderbks.ui.components.OsmLiveTrackingMap
@@ -72,7 +71,6 @@ fun ActiveTripScreen(
     order: DeliveryOrder,
     riderLat: Double,
     riderLng: Double,
-    isDemoMode: Boolean,
     pinError: String?,
     showSuccessModal: Boolean,
     lastEarned: Double,
@@ -345,10 +343,7 @@ fun ActiveTripScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = {
-                            Text(
-                                if (isDemoMode) "Enter 4-digit Delivery PIN (Demo: ${DemoDataFactory.DEMO_DELIVERY_PIN})"
-                                else "Enter Customer's 4-digit Delivery PIN"
-                            )
+                            Text("Enter Customer's 4-digit Delivery PIN")
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         shape = RoundedCornerShape(14.dp),

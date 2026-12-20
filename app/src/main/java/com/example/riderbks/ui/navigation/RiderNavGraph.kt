@@ -164,18 +164,11 @@ fun RiderNavGraph(
                     RiderOnboardingScreen(
                         onRegisterNow = {
                             viewModel.markOnboardingDone()
-                            navController.navigate(RiderRoutes.KYC)
+                            navController.navigate(RiderRoutes.LOGIN)
                         },
                         onLogin = {
                             viewModel.markOnboardingDone()
                             navController.navigate(RiderRoutes.LOGIN)
-                        },
-                        onSkip = {
-                            viewModel.markOnboardingDone()
-                            viewModel.enterDemoRiderSession()
-                            navController.navigate(RiderRoutes.HOME) {
-                                popUpTo(RiderRoutes.ONBOARDING) { inclusive = true }
-                            }
                         }
                     )
                 }
@@ -187,8 +180,8 @@ fun RiderNavGraph(
                         bannerMessage = state.statusBannerMessage,
                         onSendOtp = viewModel::sendOtp,
                         onVerifyOtp = { otp ->
-                            viewModel.verifyOtp(otp) { isNewRider ->
-                                if (isNewRider) {
+                            viewModel.verifyOtp(otp) { needsKyc ->
+                                if (needsKyc) {
                                     navController.navigate(RiderRoutes.KYC) {
                                         popUpTo(RiderRoutes.ONBOARDING) { inclusive = true }
                                     }
@@ -199,12 +192,6 @@ fun RiderNavGraph(
                                 }
                             }
                         },
-                        onContinueDemo = {
-                            viewModel.enterDemoRiderSession()
-                            navController.navigate(RiderRoutes.HOME) {
-                                popUpTo(RiderRoutes.ONBOARDING) { inclusive = true }
-                            }
-                        },
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -212,22 +199,27 @@ fun RiderNavGraph(
                 composable(RiderRoutes.KYC) {
                     RiderKycFormScreen(
                         isLoading = state.isLoading,
-                        onSubmit = { name, phone, email, serviceType, plate, model, dl, rc, aadhaar4, bankAccount, bankIfsc ->
+                        onSubmit = { name, _phone, email, serviceType, plate, model, dl, rc, aadhaar4, bankAccount, bankIfsc ->
                             viewModel.submitKyc(
-                                name,
-                                phone,
-                                email,
-                                serviceType,
-                                plate,
-                                model,
-                                dl,
-                                rc,
-                                aadhaar4,
-                                bankAccount,
-                                bankIfsc
-                            ) {
-                                navController.navigate(RiderRoutes.KYC_PENDING) {
-                                    popUpTo(RiderRoutes.KYC) { inclusive = true }
+                                name = name,
+                                email = email,
+                                serviceType = serviceType,
+                                vehiclePlate = plate,
+                                vehicleModel = model,
+                                dlNumber = dl,
+                                rcNumber = rc,
+                                aadhaarLast4 = aadhaar4,
+                                bankAccount = bankAccount,
+                                bankIfsc = bankIfsc
+                            ) { isVerified ->
+                                if (isVerified) {
+                                    navController.navigate(RiderRoutes.HOME) {
+                                        popUpTo(RiderRoutes.KYC) { inclusive = true }
+                                    }
+                                } else {
+                                    navController.navigate(RiderRoutes.KYC_PENDING) {
+                                        popUpTo(RiderRoutes.KYC) { inclusive = true }
+                                    }
                                 }
                             }
                         },
@@ -238,7 +230,14 @@ fun RiderNavGraph(
                 composable(RiderRoutes.KYC_PENDING) {
                     RiderKycPendingScreen(
                         riderName = state.profile.name,
-                        onDemoApprove = viewModel::demoApproveKyc,
+                        isLoading = state.isLoading,
+                        onCheckStatus = {
+                            viewModel.refreshProfileAndCheckVerification {
+                                navController.navigate(RiderRoutes.HOME) {
+                                    popUpTo(RiderRoutes.KYC_PENDING) { inclusive = true }
+                                }
+                            }
+                        },
                         onGoHome = {
                             navController.navigate(RiderRoutes.HOME) {
                                 popUpTo(RiderRoutes.KYC_PENDING) { inclusive = true }
@@ -248,11 +247,6 @@ fun RiderNavGraph(
                 }
 
                 composable(RiderRoutes.HOME) {
-                    LaunchedEffect(state.isOnline, state.isLoggedIn) {
-                        if (state.isOnline && state.isLoggedIn) {
-                            viewModel.scheduleAutoIncomingOrder(delayMs = 4500L)
-                        }
-                    }
                     RiderHomeScreen(
                         state = state,
                         onToggleOnline = ::requestOnlineWithPermissions,
@@ -285,7 +279,6 @@ fun RiderNavGraph(
                             order = active,
                             riderLat = state.riderLat,
                             riderLng = state.riderLng,
-                            isDemoMode = state.isDemoMode,
                             pinError = state.pinError,
                             showSuccessModal = state.showPinSuccessModal,
                             lastEarned = state.lastCompletedEarning,
@@ -316,7 +309,7 @@ fun RiderNavGraph(
                         onToggleNotifications = viewModel::toggleNotifications,
                         onToggleDarkMode = viewModel::toggleDarkMode,
                         onCycleLanguage = viewModel::cycleLanguage,
-                        onUpdateServerConfig = viewModel::updateDemoMode,
+                        onUpdateBaseUrl = viewModel::updateBaseUrl,
                         onOpenSupport = { navController.navigate(RiderRoutes.SUPPORT) },
                         onOpenKyc = { navController.navigate(RiderRoutes.KYC) },
                         onLogout = {
@@ -335,7 +328,7 @@ fun RiderNavGraph(
                         onToggleNotifications = viewModel::toggleNotifications,
                         onToggleDarkMode = viewModel::toggleDarkMode,
                         onCycleLanguage = viewModel::cycleLanguage,
-                        onUpdateServerConfig = viewModel::updateDemoMode,
+                        onUpdateBaseUrl = viewModel::updateBaseUrl,
                         onOpenSupport = { navController.navigate(RiderRoutes.SUPPORT) },
                         onBack = { navController.popBackStack() }
                     )

@@ -359,7 +359,20 @@ fun RiderHomeScreen(
         }
 
         // Featured Offer Cards
-        state.availableOffers.take(2).forEach { offer ->
+        if (state.availableOffers.isEmpty()) {
+            BksCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                Text(
+                    text = if (state.isOnline) "Waiting for nearby live orders..."
+                    else "Go Online to start receiving live delivery orders.",
+                    color = BksTheme.colors.textSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        } else state.availableOffers.take(2).forEach { offer ->
             BksCard(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { onOpenOrderOffer(offer) },

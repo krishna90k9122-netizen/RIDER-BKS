@@ -29,18 +29,22 @@ data class VerifyOtpResponse(
 
 data class KycSubmitRequest(
     val name: String,
+    val email: String? = null,
     val serviceType: String, // "BIKE_DELIVERY" | "AUTO_DELIVERY"
     val vehiclePlate: String,
     val vehicleModel: String,
     val dlNumber: String,
     val rcNumber: String,
-    val aadhaarLast4: String
+    val aadhaarLast4: String,
+    val bankAccount: String? = null,
+    val bankIfsc: String? = null
 )
 
 data class KycSubmitResponse(
     val success: Boolean,
     val kycStatus: String,
-    val message: String
+    val message: String,
+    val rider: RiderProfileDto? = null
 )
 
 // ---------- Profile ----------
@@ -57,16 +61,23 @@ data class RiderProfileDto(
     val dlNumber: String? = null,
     val rcNumber: String? = null,
     val aadhaarLast4: String? = null,
-    val kycStatus: String = "VERIFIED", // PENDING | VERIFIED | REJECTED
-    val isVerified: Boolean = true,
+    val kycStatus: String = "PENDING", // PENDING | VERIFIED | REJECTED
+    val isVerified: Boolean = false,
     val isOnline: Boolean = false,
     val activeOrderId: String? = null,
-    val rating: Double = 4.8,
+    val rating: Double = 0.0,
     val totalTrips: Int = 0,
     val walletBalance: Double = 0.0,
     val cashInHand: Double = 0.0,
     val bankAccountMasked: String? = null,
     val bankIfsc: String? = null
+)
+
+data class RiderProfileResponse(
+    val success: Boolean = true,
+    val rider: RiderProfileDto,
+    val deliveredToday: Int = 0,
+    val inProgressCount: Int = 0
 )
 
 // ---------- Availability / FCM / Location ----------
@@ -197,6 +208,48 @@ data class EarningsSummaryResponse(
     @SerializedName("chartBars")
     val chartBars: List<Float> = emptyList(),
     val transactions: List<WalletTransactionDto> = emptyList()
+)
+
+// ---------- Notifications ----------
+data class RiderNotificationDto(
+    val id: String,
+    val title: String,
+    val message: String,
+    val type: String = "SYSTEM",
+    val isUnread: Boolean = true,
+    val createdAt: String
+)
+
+data class RiderNotificationsResponse(
+    val success: Boolean = true,
+    val notifications: List<RiderNotificationDto> = emptyList()
+)
+
+// ---------- Support Tickets ----------
+data class RiderSupportTicketDto(
+    val id: String,
+    val ticketCode: String,
+    val category: String = "General",
+    val subject: String,
+    val description: String = "",
+    val status: String = "OPEN",
+    val createdAt: String
+)
+
+data class RiderSupportTicketsResponse(
+    val success: Boolean = true,
+    val tickets: List<RiderSupportTicketDto> = emptyList()
+)
+
+data class CreateSupportTicketRequest(
+    val subject: String,
+    val category: String,
+    val description: String = ""
+)
+
+data class CreateSupportTicketResponse(
+    val success: Boolean = true,
+    val ticket: RiderSupportTicketDto
 )
 
 data class GenericSuccessResponse(

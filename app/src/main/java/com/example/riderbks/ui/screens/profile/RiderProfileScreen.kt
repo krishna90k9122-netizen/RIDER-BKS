@@ -73,7 +73,7 @@ fun RiderProfileScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onCycleLanguage: () -> Unit,
-    onUpdateServerConfig: (demoMode: Boolean, baseUrl: String) -> Unit,
+    onUpdateBaseUrl: (baseUrl: String) -> Unit,
     onOpenSupport: () -> Unit,
     onOpenKyc: () -> Unit,
     onLogout: () -> Unit
@@ -232,8 +232,8 @@ fun RiderProfileScreen(
             ) {
                 ProfileRow(
                     icon = Icons.Rounded.Storage,
-                    title = "Backend & Demo Mode",
-                    trailingValue = if (state.isDemoMode) "Demo" else "Live API",
+                    title = "Server URL",
+                    trailingValue = "Live API",
                     onClick = { showServerDialog = true }
                 )
                 RowDivider()
@@ -315,28 +315,15 @@ fun RiderProfileScreen(
 
     if (showServerDialog) {
         var draftUrl by remember { mutableStateOf(state.apiBaseUrl) }
-        var draftDemo by remember { mutableStateOf(state.isDemoMode) }
 
         AlertDialog(
             onDismissRequest = { showServerDialog = false },
             containerColor = BksTheme.colors.surface,
             title = {
-                Text("Backend Connection", color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold)
+                Text("Server URL", color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Use Demo Mode", color = BksTheme.colors.textPrimary)
-                        Switch(
-                            checked = draftDemo,
-                            onCheckedChange = { draftDemo = it },
-                            colors = SwitchDefaults.colors(checkedTrackColor = BksYellow)
-                        )
-                    }
                     OutlinedTextField(
                         value = draftUrl,
                         onValueChange = { draftUrl = it },
@@ -346,7 +333,7 @@ fun RiderProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Connects to /api/rider/* endpoints (e.g. http://10.0.2.2:5050/ for emulator).",
+                        text = "Connects to /api/rider/ endpoints (e.g. http://10.0.2.2:5050/ for emulator or http://<PC-IP>:5050/ on Wi-Fi).",
                         color = BksTheme.colors.textMuted,
                         fontSize = 11.sp
                     )
@@ -355,7 +342,7 @@ fun RiderProfileScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onUpdateServerConfig(draftDemo, draftUrl)
+                        onUpdateBaseUrl(draftUrl)
                         showServerDialog = false
                     }
                 ) {

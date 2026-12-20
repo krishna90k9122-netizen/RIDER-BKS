@@ -1,6 +1,7 @@
 package com.example.riderbks.data
 
 import com.example.riderbks.network.AvailabilityRequest
+import com.example.riderbks.network.CreateSupportTicketRequest
 import com.example.riderbks.network.KycSubmitRequest
 import com.example.riderbks.network.RiderNetworkClient
 import com.example.riderbks.network.RiderOrderDto
@@ -10,11 +11,19 @@ import com.example.riderbks.network.SendMessageRequest
 import com.example.riderbks.network.SendOtpRequest
 import com.example.riderbks.network.UpdateOrderStatusRequest
 import com.example.riderbks.network.VerifyOtpRequest
+import org.json.JSONObject
+import retrofit2.Response
+
+data class ProfileSyncResult(
+    val rider: RiderProfile,
+    val isOnline: Boolean,
+    val deliveredToday: Int,
+    val inProgressCount: Int
+)
 
 /**
- * Clean repository bridging /api/rider/ Retrofit endpoints and Demo Mode simulation.
- * When the backend is unreachable or Demo Mode is enabled, the rider can still experience
- * every screen and flow smoothly without crashes or dead ends.
+ * Production repository wired directly to the BKS /api/rider/ backend.
+ * Zero demo/mock fallbacks.
  */
 class RiderRepository(private val prefs: RiderSessionPreferences) {
 
@@ -27,227 +36,293 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
         RiderNetworkClient.configure(newUrl) { prefs.riderToken }
     }
 
-    suspend fun sendOtp(phone: String): Result<String> {
-        if (prefs.demoMode) {
-            return Result.success("Demo OTP ready: enter any 4 digits (e.g. 1234)")
-        }
+    private fun parseError(response: Response<*>, fallback: String): String {
+        val raw = runCatching { response.errorBody()?.string() }.getOrNull().orEmpty()
+        if (raw.isBlank()) return fallback
         return runCatching {
-            val res = RiderNetworkClient.service().sendOtp(SendOtpRequest(phone = phone))
-            if (res.isSuccessful && res.body()?.success == true) {
-                res.body()?.message ?: "OTP sent to $phone"
-            } else {
-                error(res.errorBody()?.string()?.take(120) ?: "Failed to send OTP")
+            val json = JSONObject(raw)
+            json.optString("message").ifBlank {
+                json.optString("error").ifBlank { fallback }
             }
+        }.getOrDefault(fallback)
+    }
+
+    suspend fun sendOtp(phone: String): Result<String> = runCatching {
+        val res = RiderNetworkClient.service().sendOtp(SendOtpRequest(phone = phone))
+        val body = res.body()
+        if (res.isSuccessful && body?.success == true) {
+            body.message
+        } else {
+            error(parseError(res, "Failed to send OTP"))
         }
     }
 
-    suspend fun verifyOtp(phone: String, otp: String): Result<Pair<RiderProfile, Boolean>> {
-        if (prefs.demoMode) {
-            prefs.riderToken = "demo-rider-jwt"
+    suspend fun verifyOtp(phone: String, otp: String): Result<Pair<RiderProfile, Boolean>> = runCatching {
+        val res = RiderNetworkClient.service().verifyOtp(VerifyOtpRequest(phone = phone, otp = otp))
+        val body = res.body()
+        if (res.isSuccessful && body != null && body.success) {
+            prefs.riderToken = body.riderToken
             prefs.isLoggedIn = true
-            return Result.success(RiderProfile(phone = phone) to false)
+            prefs.isOnline = body.rider.isOnline
+            body.rider.toDomain() to body.isNewRider
+        } else {
+            error(parseError(res, "Invalid or expired OTP"))
         }
-        return runCatching {
-            val res = RiderNetworkClient.service().verifyOtp(VerifyOtpRequest(phone = phone, otp = otp))
-            val body = res.body()
-            if (res.isSuccessful && body != null && body.success) {
-                prefs.riderToken = body.riderToken
-                prefs.isLoggedIn = true
-                body.rider.toDomain() to body.isNewRider
-            } else {
-                error(res.errorBody()?.string()?.take(120) ?: "Invalid OTP")
-            }
+    }
+
+    suspend fun fetchProfile(): Result<ProfileSyncResult> = runCatching {
+        val res = RiderNetworkClient.service().getProfile()
+        val body = res.body()
+        if (res.isSuccessful && body != null && body.success) {
+            prefs.isOnline = body.rider.isOnline
+            ProfileSyncResult(
+                rider = body.rider.toDomain(),
+                isOnline = body.rider.isOnline,
+                deliveredToday = body.deliveredToday,
+                inProgressCount = body.inProgressCount
+            )
+        } else {
+            error(parseError(res, "Unable to load rider profile"))
         }
     }
 
     suspend fun submitKyc(
         name: String,
+        email: String,
         serviceType: ServiceType,
         vehiclePlate: String,
         vehicleModel: String,
         dlNumber: String,
         rcNumber: String,
-        aadhaarLast4: String
-    ): Result<KycStatus> {
-        if (prefs.demoMode) {
-            return Result.success(KycStatus.PENDING)
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service().submitKyc(
-                KycSubmitRequest(
-                    name = name,
-                    serviceType = serviceType.apiValue,
-                    vehiclePlate = vehiclePlate,
-                    vehicleModel = vehicleModel,
-                    dlNumber = dlNumber,
-                    rcNumber = rcNumber,
-                    aadhaarLast4 = aadhaarLast4
-                )
+        aadhaarLast4: String,
+        bankAccount: String,
+        bankIfsc: String
+    ): Result<Pair<KycStatus, RiderProfile?>> = runCatching {
+        val res = RiderNetworkClient.service().submitKyc(
+            KycSubmitRequest(
+                name = name,
+                email = email.ifBlank { null },
+                serviceType = serviceType.apiValue,
+                vehiclePlate = vehiclePlate,
+                vehicleModel = vehicleModel,
+                dlNumber = dlNumber,
+                rcNumber = rcNumber,
+                aadhaarLast4 = aadhaarLast4,
+                bankAccount = bankAccount.ifBlank { null },
+                bankIfsc = bankIfsc.ifBlank { null }
             )
-            if (res.isSuccessful && res.body()?.success == true) {
-                val status = res.body()?.kycStatus?.uppercase()
-                if (status == "VERIFIED") KycStatus.VERIFIED else KycStatus.PENDING
-            } else {
-                error("Could not submit KYC")
+        )
+        val body = res.body()
+        if (res.isSuccessful && body != null && body.success) {
+            val status = when (body.kycStatus.uppercase()) {
+                "VERIFIED" -> KycStatus.VERIFIED
+                "REJECTED" -> KycStatus.REJECTED
+                else -> KycStatus.PENDING
             }
+            status to body.rider?.toDomain()
+        } else {
+            error(parseError(res, "Could not submit registration"))
         }
     }
 
-    suspend fun setOnlineStatus(isOnline: Boolean, lat: Double, lng: Double): Result<Boolean> {
-        if (prefs.demoMode) {
-            prefs.isOnline = isOnline
-            return Result.success(isOnline)
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service()
-                .updateAvailability(AvailabilityRequest(isOnline = isOnline, lat = lat, lng = lng))
-            if (res.isSuccessful && res.body()?.success == true) {
-                prefs.isOnline = res.body()!!.isOnline
-                res.body()!!.isOnline
-            } else {
-                error(res.body()?.message ?: "Unable to update duty status")
-            }
+    suspend fun setOnlineStatus(isOnline: Boolean, lat: Double, lng: Double): Result<Boolean> = runCatching {
+        val res = RiderNetworkClient.service()
+            .updateAvailability(AvailabilityRequest(isOnline = isOnline, lat = lat, lng = lng))
+        val body = res.body()
+        if (res.isSuccessful && body != null && body.success) {
+            prefs.isOnline = body.isOnline
+            body.isOnline
+        } else {
+            error(parseError(res, "Unable to update duty status"))
         }
     }
 
-    suspend fun fetchOffers(): Result<List<DeliveryOrder>> {
-        if (prefs.demoMode) {
-            return Result.success(DemoDataFactory.sampleOffers())
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service().getOrderOffers()
-            if (res.isSuccessful) {
-                res.body()?.offers?.map { it.toDomain() }.orEmpty()
-            } else {
-                error("Failed to load offers")
-            }
+    suspend fun fetchOffers(): Result<List<DeliveryOrder>> = runCatching {
+        val res = RiderNetworkClient.service().getOrderOffers()
+        if (res.isSuccessful) {
+            res.body()?.offers?.map { it.toDomain() }.orEmpty()
+        } else {
+            error(parseError(res, "Failed to load offers"))
         }
     }
 
-    suspend fun acceptOrder(order: DeliveryOrder): Result<DeliveryOrder> {
-        if (prefs.demoMode) {
-            prefs.activeOrderCode = order.orderCode
-            return Result.success(order.copy(status = OrderStatus.RIDER_ASSIGNED))
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service().acceptOrder(order.orderCode)
-            if (res.code() == 409) {
-                error("Already accepted by another rider")
-            }
-            val accepted = res.body()?.order
-            if (res.isSuccessful && accepted != null) {
-                prefs.activeOrderCode = accepted.orderCode
-                accepted.toDomain()
-            } else {
-                error(res.body()?.message ?: "Failed to accept order")
-            }
+    suspend fun fetchActiveOrder(): Result<DeliveryOrder?> = runCatching {
+        val res = RiderNetworkClient.service().getActiveOrder()
+        if (res.isSuccessful) {
+            val order = res.body()?.order?.toDomain()
+            prefs.activeOrderCode = order?.orderCode
+            order
+        } else {
+            error(parseError(res, "Failed to load active order"))
         }
     }
 
-    suspend fun rejectOrder(orderCode: String): Result<Unit> {
-        if (prefs.demoMode) {
-            return Result.success(Unit)
+    suspend fun acceptOrder(orderCode: String): Result<DeliveryOrder> = runCatching {
+        val res = RiderNetworkClient.service().acceptOrder(orderCode)
+        if (res.code() == 409) {
+            error(parseError(res, "Already accepted by another rider"))
         }
-        return runCatching {
-            val res = RiderNetworkClient.service().rejectOrder(orderCode)
-            if (res.isSuccessful) Unit else error("Could not reject order")
+        val accepted = res.body()?.order
+        if (res.isSuccessful && accepted != null) {
+            prefs.activeOrderCode = accepted.orderCode
+            accepted.toDomain()
+        } else {
+            error(parseError(res, "Failed to accept order"))
         }
+    }
+
+    suspend fun rejectOrder(orderCode: String): Result<Unit> = runCatching {
+        val res = RiderNetworkClient.service().rejectOrder(orderCode)
+        if (res.isSuccessful) Unit else error(parseError(res, "Could not reject order"))
     }
 
     suspend fun advanceStatus(
-        order: DeliveryOrder,
+        orderCode: String,
         nextStatus: OrderStatus,
         deliveryPin: String? = null
-    ): Result<DeliveryOrder> {
-        if (prefs.demoMode) {
-            if (nextStatus == OrderStatus.DELIVERED && deliveryPin != DemoDataFactory.DEMO_DELIVERY_PIN) {
-                return Result.failure(IllegalArgumentException("Invalid 4-digit PIN (Demo PIN: ${DemoDataFactory.DEMO_DELIVERY_PIN})"))
-            }
-            if (nextStatus == OrderStatus.DELIVERED) {
-                prefs.activeOrderCode = null
-            }
-            return Result.success(order.copy(status = nextStatus))
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service().updateOrderStatus(
-                orderCode = order.orderCode,
-                body = UpdateOrderStatusRequest(
-                    status = nextStatus.apiValue,
-                    deliveryPin = deliveryPin
-                )
+    ): Result<Pair<DeliveryOrder, Double?>> = runCatching {
+        val res = RiderNetworkClient.service().updateOrderStatus(
+            orderCode = orderCode,
+            body = UpdateOrderStatusRequest(
+                status = nextStatus.apiValue,
+                deliveryPin = deliveryPin
             )
-            val updated = res.body()?.order
-            if (res.isSuccessful && updated != null) {
-                if (nextStatus == OrderStatus.DELIVERED) prefs.activeOrderCode = null
-                updated.toDomain()
-            } else {
-                error(res.body()?.message ?: "Failed to update status")
-            }
+        )
+        val body = res.body()
+        val updated = body?.order
+        if (res.isSuccessful && updated != null) {
+            if (nextStatus == OrderStatus.DELIVERED) prefs.activeOrderCode = null
+            updated.toDomain() to body.earningCredited
+        } else {
+            error(parseError(res, "Failed to update order status"))
         }
     }
 
-    suspend fun sendMessage(orderCode: String, text: String): Result<List<ChatMessage>> {
-        if (prefs.demoMode) {
-            return Result.success(emptyList())
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service()
-                .sendOrderMessage(orderCode, SendMessageRequest(body = text))
-            if (res.isSuccessful) {
-                res.body()?.messages?.map {
-                    ChatMessage(
-                        id = it.id,
-                        fromRider = it.senderRole.equals("RIDER", ignoreCase = true),
-                        text = it.body,
-                        timestamp = it.createdAt.takeLast(8).take(5)
-                    )
-                }.orEmpty()
-            } else {
-                error("Failed to send message")
-            }
-        }
-    }
-
-    suspend fun fetchEarnings(range: EarningsRange): Result<EarningsSnapshot> {
-        if (prefs.demoMode) {
-            return Result.success(DemoDataFactory.earningsFor(range))
-        }
-        return runCatching {
-            val res = RiderNetworkClient.service().getEarnings(range.apiValue)
-            val body = res.body()
-            if (res.isSuccessful && body != null) {
-                EarningsSnapshot(
-                    range = range,
-                    totalEarnings = body.totalEarnings,
-                    trendPercent = body.trendPercent,
-                    completedOrders = body.completedOrders,
-                    avgPerOrder = body.avgPerOrder,
-                    cashInHand = body.cashInHand,
-                    chartBars = body.chartBars.ifEmpty { listOf(0.3f, 0.5f, 0.65f, 0.8f, 0.9f) },
-                    transactions = body.transactions.map { tx ->
-                        val kind = when (tx.type.uppercase()) {
-                            "BONUS" -> TransactionKind.BONUS
-                            "INCENTIVE" -> TransactionKind.INCENTIVE
-                            "COMMISSION_DEBIT" -> TransactionKind.COMMISSION
-                            "COD_COLLECTED" -> TransactionKind.COD_COLLECTED
-                            "PAYOUT" -> TransactionKind.PAYOUT
-                            else -> TransactionKind.ORDER_PAYMENT
-                        }
-                        RiderTransaction(
-                            id = tx.id,
-                            title = tx.description,
-                            subtitle = tx.createdAt,
-                            amount = tx.amount,
-                            isCredit = kind == TransactionKind.BONUS ||
-                                kind == TransactionKind.INCENTIVE ||
-                                kind == TransactionKind.ORDER_PAYMENT,
-                            kind = kind
-                        )
-                    }
+    suspend fun fetchMessages(orderCode: String): Result<List<ChatMessage>> = runCatching {
+        val res = RiderNetworkClient.service().getOrderMessages(orderCode)
+        if (res.isSuccessful) {
+            res.body()?.messages?.map {
+                ChatMessage(
+                    id = it.id,
+                    fromRider = it.senderRole.equals("RIDER", ignoreCase = true),
+                    text = it.body,
+                    timestamp = it.createdAt.takeLast(13).take(5)
                 )
-            } else {
-                error("Failed to load earnings")
-            }
+            }.orEmpty()
+        } else {
+            error(parseError(res, "Failed to load messages"))
+        }
+    }
+
+    suspend fun sendMessage(orderCode: String, text: String): Result<List<ChatMessage>> = runCatching {
+        val res = RiderNetworkClient.service()
+            .sendOrderMessage(orderCode, SendMessageRequest(body = text))
+        if (res.isSuccessful) {
+            res.body()?.messages?.map {
+                ChatMessage(
+                    id = it.id,
+                    fromRider = it.senderRole.equals("RIDER", ignoreCase = true),
+                    text = it.body,
+                    timestamp = it.createdAt.takeLast(13).take(5)
+                )
+            }.orEmpty()
+        } else {
+            error(parseError(res, "Failed to send message"))
+        }
+    }
+
+    suspend fun fetchEarnings(range: EarningsRange): Result<EarningsSnapshot> = runCatching {
+        val res = RiderNetworkClient.service().getEarnings(range.apiValue)
+        val body = res.body()
+        if (res.isSuccessful && body != null) {
+            EarningsSnapshot(
+                range = range,
+                totalEarnings = body.totalEarnings,
+                trendPercent = body.trendPercent,
+                completedOrders = body.completedOrders,
+                avgPerOrder = body.avgPerOrder,
+                cashInHand = body.cashInHand,
+                chartBars = body.chartBars.ifEmpty { listOf(0.25f, 0.35f, 0.45f, 0.55f, 0.65f) },
+                transactions = body.transactions.map { tx ->
+                    val kind = when (tx.type.uppercase()) {
+                        "BONUS" -> TransactionKind.BONUS
+                        "INCENTIVE" -> TransactionKind.INCENTIVE
+                        "COMMISSION_DEBIT" -> TransactionKind.COMMISSION
+                        "COD_COLLECTED" -> TransactionKind.COD_COLLECTED
+                        "PAYOUT" -> TransactionKind.PAYOUT
+                        else -> TransactionKind.ORDER_PAYMENT
+                    }
+                    RiderTransaction(
+                        id = tx.id,
+                        title = tx.description,
+                        subtitle = tx.createdAt.take(16).replace("T", " "),
+                        amount = tx.amount,
+                        isCredit = kind == TransactionKind.BONUS ||
+                            kind == TransactionKind.INCENTIVE ||
+                            kind == TransactionKind.ORDER_PAYMENT,
+                        kind = kind
+                    )
+                }
+            )
+        } else {
+            error(parseError(res, "Failed to load earnings"))
+        }
+    }
+
+    suspend fun fetchNotifications(): Result<List<RiderNotificationItem>> = runCatching {
+        val res = RiderNetworkClient.service().getNotifications()
+        if (res.isSuccessful) {
+            res.body()?.notifications?.map {
+                RiderNotificationItem(
+                    id = it.id,
+                    title = it.title,
+                    message = it.message,
+                    timeAgo = it.createdAt.take(16).replace("T", " "),
+                    unread = it.isUnread
+                )
+            }.orEmpty()
+        } else {
+            error(parseError(res, "Failed to load notifications"))
+        }
+    }
+
+    suspend fun markAllNotificationsRead(): Result<Unit> = runCatching {
+        val res = RiderNetworkClient.service().markAllNotificationsRead()
+        if (res.isSuccessful) Unit else error(parseError(res, "Failed to mark read"))
+    }
+
+    suspend fun fetchSupportTickets(): Result<List<SupportTicket>> = runCatching {
+        val res = RiderNetworkClient.service().getSupportTickets()
+        if (res.isSuccessful) {
+            res.body()?.tickets?.map {
+                SupportTicket(
+                    id = it.ticketCode,
+                    subject = it.subject,
+                    category = it.category,
+                    status = it.status,
+                    createdAt = it.createdAt.take(10)
+                )
+            }.orEmpty()
+        } else {
+            error(parseError(res, "Failed to load support tickets"))
+        }
+    }
+
+    suspend fun createSupportTicket(subject: String, category: String): Result<SupportTicket> = runCatching {
+        val res = RiderNetworkClient.service().createSupportTicket(
+            CreateSupportTicketRequest(subject = subject, category = category)
+        )
+        val ticket = res.body()?.ticket
+        if (res.isSuccessful && ticket != null) {
+            SupportTicket(
+                id = ticket.ticketCode,
+                subject = ticket.subject,
+                category = ticket.category,
+                status = ticket.status,
+                createdAt = ticket.createdAt.take(10)
+            )
+        } else {
+            error(parseError(res, "Failed to create ticket"))
         }
     }
 
@@ -262,15 +337,14 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
         } else {
             ServiceType.BIKE_DELIVERY
         },
-        vehiclePlate = vehiclePlate ?: vehicleInfo ?: "JH05 DQ 4821",
-        vehicleModel = vehicleModel ?: "Bike",
+        vehiclePlate = vehiclePlate ?: vehicleInfo ?: "",
+        vehicleModel = vehicleModel ?: "",
         dlNumber = dlNumber ?: "",
         rcNumber = rcNumber ?: "",
         aadhaarLast4 = aadhaarLast4 ?: "",
         kycStatus = when (kycStatus.uppercase()) {
             "VERIFIED" -> KycStatus.VERIFIED
             "REJECTED" -> KycStatus.REJECTED
-            "PENDING" -> KycStatus.PENDING
             else -> if (isVerified) KycStatus.VERIFIED else KycStatus.PENDING
         },
         isVerified = isVerified,
@@ -278,7 +352,7 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
         totalTrips = totalTrips,
         walletBalance = walletBalance,
         cashInHand = cashInHand,
-        bankAccountMasked = bankAccountMasked ?: "Add Bank Account",
+        bankAccountMasked = bankAccountMasked ?: "Not added",
         bankIfsc = bankIfsc ?: ""
     )
 

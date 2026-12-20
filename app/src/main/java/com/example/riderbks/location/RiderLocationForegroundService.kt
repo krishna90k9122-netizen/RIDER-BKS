@@ -55,7 +55,7 @@ class RiderLocationForegroundService : Service() {
                 return
             }
 
-            if (prefs.demoMode || prefs.riderToken.isNullOrBlank()) {
+            if (prefs.riderToken.isNullOrBlank()) {
                 return
             }
 

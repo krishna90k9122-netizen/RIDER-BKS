@@ -12,62 +12,169 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = RiderSessionPreferences(application)
     private val repository = RiderRepository(prefs)
 
+    private val hasValidSession = prefs.isLoggedIn && !prefs.riderToken.isNullOrBlank()
+
     private val _uiState = MutableStateFlow(
         RiderUiState(
-            isDemoMode = prefs.demoMode,
-            isLoggedIn = prefs.isLoggedIn,
-            isOnline = prefs.isOnline,
+            isLoggedIn = hasValidSession,
+            isOnline = if (hasValidSession) prefs.isOnline else false,
             darkModeEnabled = prefs.darkModeEnabled,
             notificationsEnabled = prefs.notificationsEnabled,
             languageLabel = prefs.languageLabel,
-            apiBaseUrl = prefs.apiBaseUrl,
-            availableOffers = DemoDataFactory.sampleOffers(),
-            activeOrder = DemoDataFactory.sampleActiveOrder(),
-            completedOrdersList = DemoDataFactory.sampleCompletedOrders(),
-            chatMessages = DemoDataFactory.sampleChat(),
-            earnings = DemoDataFactory.earningsFor(EarningsRange.TODAY)
+            apiBaseUrl = prefs.apiBaseUrl
         )
     )
     val uiState: StateFlow<RiderUiState> = _uiState.asStateFlow()
 
     private var countdownJob: Job? = null
-    private var autoOfferJob: Job? = null
-    private var hasAutoOfferedThisOnlineCycle = false
+    private var livePollingJob: Job? = null
+    private val alertedOfferCodes = mutableSetOf<String>()
+
+    init {
+        if (hasValidSession) {
+            refreshAllData()
+            startLivePolling()
+        }
+    }
 
     fun markOnboardingDone() {
         prefs.hasSeenOnboarding = true
     }
 
-    fun hasSeenOnboarding(): Boolean = prefs.hasSeenOnboarding
+    fun clearBanner() {
+        _uiState.update { it.copy(statusBannerMessage = null) }
+    }
 
-    fun scheduleAutoIncomingOrder(delayMs: Long = 4500L) {
-        if (hasAutoOfferedThisOnlineCycle) return
-        val state = _uiState.value
-        if (!state.isDemoMode || !state.isLoggedIn || !state.isOnline || state.incomingOffer != null) return
-        autoOfferJob?.cancel()
-        autoOfferJob = viewModelScope.launch {
-            delay(delayMs)
-            val current = _uiState.value
-            if (current.isDemoMode && current.isLoggedIn && current.isOnline && current.incomingOffer == null) {
-                hasAutoOfferedThisOnlineCycle = true
-                val nextOffer = current.availableOffers.firstOrNull() ?: DemoDataFactory.sampleOffers().first()
-                triggerIncomingOrder(nextOffer)
+    fun refreshAllData() {
+        if (prefs.riderToken.isNullOrBlank()) return
+        viewModelScope.launch {
+            repository.fetchProfile()
+                .onSuccess { res ->
+                    _uiState.update { state ->
+                        state.copy(
+                            profile = res.rider,
+                            isOnline = res.isOnline,
+                            deliveredToday = res.deliveredToday,
+                            inProgressCount = res.inProgressCount
+                        )
+                    }
+                    if (res.isOnline) {
+                        RiderLocationForegroundService.start(
+                            getApplication(),
+                            orderId = _uiState.value.activeOrder?.id,
+                            orderCode = _uiState.value.activeOrder?.orderCode
+                        )
+                    }
+                }
+            refreshActiveOrder()
+            refreshOffers(autoAlertNew = false)
+            selectEarningsRange(_uiState.value.selectedEarningsRange)
+            refreshNotifications()
+            refreshSupportTickets()
+        }
+    }
+
+    fun refreshProfileAndCheckVerification(onVerified: () -> Unit = {}) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            repository.fetchProfile()
+                .onSuccess { res ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            profile = res.rider,
+                            isOnline = res.isOnline,
+                            deliveredToday = res.deliveredToday,
+                            inProgressCount = res.inProgressCount,
+                            statusBannerMessage = if (res.rider.isVerified) {
+                                "KYC verified! You can now go Online."
+                            } else {
+                                "Status: ${res.rider.kycStatus.label}"
+                            }
+                        )
+                    }
+                    if (res.rider.isVerified) onVerified()
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusBannerMessage = err.message ?: "Failed to refresh status")
+                    }
+                }
+        }
+    }
+
+    private fun startLivePolling() {
+        livePollingJob?.cancel()
+        livePollingJob = viewModelScope.launch {
+            while (isActive) {
+                delay(5000L)
+                val state = _uiState.value
+                if (!state.isLoggedIn || prefs.riderToken.isNullOrBlank()) continue
+
+                if (state.activeOrder != null) {
+                    refreshActiveOrder()
+                    fetchMessages(state.activeOrder.orderCode)
+                } else if (state.isOnline) {
+                    refreshOffers(autoAlertNew = true)
+                }
             }
         }
     }
 
-    fun clearBanner() {
-        _uiState.update { it.copy(statusBannerMessage = null) }
+    fun refreshOffers(autoAlertNew: Boolean = false) {
+        viewModelScope.launch {
+            repository.fetchOffers()
+                .onSuccess { offers ->
+                    _uiState.update { it.copy(availableOffers = offers) }
+                    if (autoAlertNew && _uiState.value.incomingOffer == null && _uiState.value.activeOrder == null) {
+                        val freshOffer = offers.firstOrNull { it.orderCode !in alertedOfferCodes }
+                        if (freshOffer != null) {
+                            alertedOfferCodes.add(freshOffer.orderCode)
+                            triggerIncomingOrder(freshOffer)
+                        }
+                    }
+                }
+        }
+    }
+
+    fun refreshActiveOrder() {
+        viewModelScope.launch {
+            repository.fetchActiveOrder()
+                .onSuccess { order ->
+                    _uiState.update {
+                        it.copy(
+                            activeOrder = order,
+                            inProgressCount = if (order != null) 1 else 0
+                        )
+                    }
+                }
+        }
+    }
+
+    fun refreshNotifications() {
+        viewModelScope.launch {
+            repository.fetchNotifications()
+                .onSuccess { list ->
+                    _uiState.update { it.copy(notifications = list) }
+                }
+        }
+    }
+
+    fun refreshSupportTickets() {
+        viewModelScope.launch {
+            repository.fetchSupportTickets()
+                .onSuccess { list ->
+                    _uiState.update { it.copy(supportTickets = list) }
+                }
+        }
     }
 
     fun sendOtp(phone: String) {
@@ -92,8 +199,12 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun verifyOtp(otp: String, onSuccess: (isNewRider: Boolean) -> Unit) {
-        val phone = _uiState.value.authPhone.ifBlank { "+91 90975 43210" }
+    fun verifyOtp(otp: String, onSuccess: (needsKyc: Boolean) -> Unit) {
+        val phone = _uiState.value.authPhone.trim()
+        if (phone.length < 10) {
+            _uiState.update { it.copy(statusBannerMessage = "Enter your mobile number first") }
+            return
+        }
         if (otp.length < 4) {
             _uiState.update { it.copy(statusBannerMessage = "Enter the 4-digit OTP") }
             return
@@ -106,11 +217,19 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             isLoading = false,
                             isLoggedIn = true,
+                            isOnline = false,
                             profile = profile,
-                            statusBannerMessage = "Welcome back, ${profile.name}!"
+                            statusBannerMessage = if (isNewRider) {
+                                "OTP verified! Complete your registration."
+                            } else {
+                                "Welcome back, ${profile.name}!"
+                            }
                         )
                     }
-                    onSuccess(isNewRider)
+                    refreshAllData()
+                    startLivePolling()
+                    val needsKyc = isNewRider || profile.vehiclePlate.isBlank() || profile.dlNumber.isBlank()
+                    onSuccess(needsKyc)
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -120,26 +239,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun enterDemoRiderSession() {
-        prefs.isLoggedIn = true
-        prefs.demoMode = true
-        prefs.isOnline = true
-        hasAutoOfferedThisOnlineCycle = false
-        _uiState.update {
-            it.copy(
-                isLoggedIn = true,
-                isDemoMode = true,
-                isOnline = true,
-                availableOffers = DemoDataFactory.sampleOffers(),
-                activeOrder = it.activeOrder ?: DemoDataFactory.sampleActiveOrder()
-            )
-        }
-        scheduleAutoIncomingOrder(delayMs = 4500L)
-    }
-
     fun submitKyc(
         name: String,
-        phone: String,
         email: String,
         serviceType: ServiceType,
         vehiclePlate: String,
@@ -149,55 +250,58 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         aadhaarLast4: String,
         bankAccount: String,
         bankIfsc: String,
-        onComplete: () -> Unit
+        onComplete: (isVerified: Boolean) -> Unit
     ) {
+        if (name.isBlank() || vehiclePlate.isBlank() || dlNumber.isBlank() || rcNumber.isBlank()) {
+            _uiState.update {
+                it.copy(statusBannerMessage = "Name, vehicle plate, DL number & RC number are required")
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.submitKyc(name, serviceType, vehiclePlate, vehicleModel, dlNumber, rcNumber, aadhaarLast4)
-                .onSuccess { newStatus ->
-                    val maskedBank = if (bankAccount.length >= 4) {
-                        "BANK •••• ${bankAccount.takeLast(4)}"
-                    } else {
-                        _uiState.value.profile.bankAccountMasked
-                    }
-                    _uiState.update { state ->
-                        state.copy(
-                            isLoading = false,
-                            isLoggedIn = true,
-                            profile = state.profile.copy(
-                                name = name.ifBlank { state.profile.name },
-                                phone = if (phone.length >= 10) "+91 $phone" else state.profile.phone,
-                                email = email.ifBlank { state.profile.email },
-                                serviceType = serviceType,
-                                vehiclePlate = vehiclePlate.ifBlank { state.profile.vehiclePlate },
-                                vehicleModel = vehicleModel.ifBlank { state.profile.vehicleModel },
-                                dlNumber = dlNumber.ifBlank { state.profile.dlNumber },
-                                rcNumber = rcNumber.ifBlank { state.profile.rcNumber },
-                                aadhaarLast4 = aadhaarLast4.ifBlank { state.profile.aadhaarLast4 },
-                                bankAccountMasked = maskedBank,
-                                bankIfsc = bankIfsc.ifBlank { state.profile.bankIfsc },
-                                kycStatus = newStatus,
-                                isVerified = newStatus == KycStatus.VERIFIED
-                            ),
-                            statusBannerMessage = "Registration submitted! Verification pending."
-                        )
-                    }
-                    onComplete()
+            repository.submitKyc(
+                name = name,
+                email = email,
+                serviceType = serviceType,
+                vehiclePlate = vehiclePlate,
+                vehicleModel = vehicleModel,
+                dlNumber = dlNumber,
+                rcNumber = rcNumber,
+                aadhaarLast4 = aadhaarLast4,
+                bankAccount = bankAccount,
+                bankIfsc = bankIfsc
+            ).onSuccess { (newStatus, serverRider) ->
+                val verified = newStatus == KycStatus.VERIFIED
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        profile = serverRider ?: state.profile.copy(
+                            name = name,
+                            email = email,
+                            serviceType = serviceType,
+                            vehiclePlate = vehiclePlate,
+                            vehicleModel = vehicleModel,
+                            dlNumber = dlNumber,
+                            rcNumber = rcNumber,
+                            aadhaarLast4 = aadhaarLast4,
+                            bankIfsc = bankIfsc,
+                            kycStatus = newStatus,
+                            isVerified = verified
+                        ),
+                        statusBannerMessage = if (verified) {
+                            "Registration verified! You can go Online now."
+                        } else {
+                            "Registration submitted! Waiting for admin verification."
+                        }
+                    )
                 }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(isLoading = false, statusBannerMessage = err.message ?: "KYC submit failed")
-                    }
+                onComplete(verified)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, statusBannerMessage = err.message ?: "Registration submit failed")
                 }
-        }
-    }
-
-    fun demoApproveKyc() {
-        _uiState.update { state ->
-            state.copy(
-                profile = state.profile.copy(kycStatus = KycStatus.VERIFIED, isVerified = true),
-                statusBannerMessage = "Rider KYC verified! You can now go Online."
-            )
+            }
         }
     }
 
@@ -222,15 +326,14 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(isOnline = online) }
                     val ctx = getApplication<Application>()
                     if (online) {
-                        hasAutoOfferedThisOnlineCycle = false
+                        alertedOfferCodes.clear()
                         RiderLocationForegroundService.start(
                             ctx,
                             orderId = state.activeOrder?.id,
                             orderCode = state.activeOrder?.orderCode
                         )
-                        scheduleAutoIncomingOrder(delayMs = 4000L)
+                        refreshOffers(autoAlertNew = true)
                     } else {
-                        autoOfferJob?.cancel()
                         RiderLocationForegroundService.stop(ctx)
                     }
                 }
@@ -242,26 +345,25 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun triggerIncomingOrder(order: DeliveryOrder? = null) {
-        val offer = order ?: _uiState.value.availableOffers.firstOrNull()
-            ?: DemoDataFactory.sampleOffers().first()
+    fun triggerIncomingOrder(order: DeliveryOrder) {
+        val initialSec = if (order.offerExpiresInSec in 1..60) order.offerExpiresInSec else 30
         _uiState.update {
-            it.copy(incomingOffer = offer, offerCountdownSec = 30)
+            it.copy(incomingOffer = order, offerCountdownSec = initialSec)
         }
         RiderNotificationManager.showIncomingOrderAlert(
             context = getApplication(),
-            orderCode = offer.orderCode,
-            pickupArea = offer.pickupArea,
-            dropArea = offer.dropArea,
-            earningRupees = offer.riderEarning.toInt()
+            orderCode = order.orderCode,
+            pickupArea = order.pickupArea,
+            dropArea = order.dropArea,
+            earningRupees = order.riderEarning.toInt()
         )
-        startOfferCountdown()
+        startOfferCountdown(initialSec)
     }
 
-    private fun startOfferCountdown() {
+    private fun startOfferCountdown(startSeconds: Int) {
         countdownJob?.cancel()
         countdownJob = viewModelScope.launch {
-            for (sec in 30 downTo 0) {
+            for (sec in startSeconds downTo 0) {
                 _uiState.update { it.copy(offerCountdownSec = sec) }
                 if (sec == 0) {
                     dismissIncomingOffer(expired = true)
@@ -281,7 +383,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 incomingOffer = null,
                 offerCountdownSec = 30,
                 statusBannerMessage = if (expired && offer != null) {
-                    "Offer ${offer.orderCode} expired — forwarded to next rider."
+                    "Offer ${offer.orderCode} expired."
                 } else {
                     state.statusBannerMessage
                 }
@@ -292,15 +394,23 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun rejectOrder(order: DeliveryOrder) {
         countdownJob?.cancel()
         RiderNotificationManager.cancelIncomingOrderAlert(getApplication())
+        alertedOfferCodes.add(order.orderCode)
         viewModelScope.launch {
             repository.rejectOrder(order.orderCode)
-            _uiState.update { state ->
-                state.copy(
-                    incomingOffer = null,
-                    availableOffers = state.availableOffers.filterNot { it.orderCode == order.orderCode },
-                    statusBannerMessage = "Rejected ${order.orderCode}. Offering to next nearest rider."
-                )
-            }
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            incomingOffer = null,
+                            availableOffers = state.availableOffers.filterNot { it.orderCode == order.orderCode },
+                            statusBannerMessage = "Rejected ${order.orderCode}."
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(incomingOffer = null, statusBannerMessage = err.message ?: "Reject failed")
+                    }
+                }
         }
     }
 
@@ -308,7 +418,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         countdownJob?.cancel()
         RiderNotificationManager.cancelIncomingOrderAlert(getApplication())
         viewModelScope.launch {
-            repository.acceptOrder(order)
+            repository.acceptOrder(order.orderCode)
                 .onSuccess { accepted ->
                     _uiState.update { state ->
                         state.copy(
@@ -324,6 +434,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         orderId = accepted.id,
                         orderCode = accepted.orderCode
                     )
+                    fetchMessages(accepted.orderCode)
                     onAccepted()
                 }
                 .onFailure { err ->
@@ -333,6 +444,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                             statusBannerMessage = err.message ?: "Unable to accept order"
                         )
                     }
+                    refreshOffers(autoAlertNew = false)
                 }
         }
     }
@@ -343,36 +455,16 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.update { it.copy(pinError = null) }
-            repository.advanceStatus(current, next, deliveryPin)
-                .onSuccess { updated ->
+            repository.advanceStatus(current.orderCode, next, deliveryPin)
+                .onSuccess { (updated, credited) ->
                     if (next == OrderStatus.DELIVERED) {
-                        val earned = updated.riderEarning
-                        val codAdded = if (updated.paymentMethod == "CASH") updated.riderPayableAmount else 0.0
+                        val earned = credited ?: updated.riderEarning
                         _uiState.update { state ->
-                            val newTx = RiderTransaction(
-                                id = "tx-${System.currentTimeMillis()}",
-                                title = "Order Payment • ${updated.orderCode}",
-                                subtitle = "Just now",
-                                amount = earned,
-                                isCredit = true,
-                                kind = TransactionKind.ORDER_PAYMENT
-                            )
                             state.copy(
                                 activeOrder = null,
                                 inProgressCount = 0,
                                 deliveredToday = state.deliveredToday + 1,
                                 completedOrdersList = listOf(updated) + state.completedOrdersList,
-                                profile = state.profile.copy(
-                                    totalTrips = state.profile.totalTrips + 1,
-                                    walletBalance = state.profile.walletBalance + earned,
-                                    cashInHand = state.profile.cashInHand + codAdded
-                                ),
-                                earnings = state.earnings.copy(
-                                    totalEarnings = state.earnings.totalEarnings + earned,
-                                    completedOrders = state.earnings.completedOrders + 1,
-                                    cashInHand = state.earnings.cashInHand + codAdded,
-                                    transactions = listOf(newTx) + state.earnings.transactions
-                                ),
                                 showPinSuccessModal = true,
                                 lastCompletedEarning = earned,
                                 statusBannerMessage = "Delivery ${updated.orderCode} completed! +₹${earned.toInt()} credited."
@@ -381,6 +473,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         if (_uiState.value.isOnline) {
                             RiderLocationForegroundService.start(getApplication())
                         }
+                        refreshAllData()
                     } else {
                         _uiState.update { state ->
                             state.copy(
@@ -393,7 +486,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(
-                            pinError = err.message ?: "PIN verification failed",
+                            pinError = err.message ?: "Status update failed",
                             statusBannerMessage = err.message
                         )
                     }
@@ -405,25 +498,27 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showPinSuccessModal = false) }
     }
 
+    fun fetchMessages(orderCode: String) {
+        viewModelScope.launch {
+            repository.fetchMessages(orderCode)
+                .onSuccess { list ->
+                    _uiState.update { it.copy(chatMessages = list) }
+                }
+        }
+    }
+
     fun sendChatMessage(text: String) {
         val trimmed = text.trim()
+        val orderCode = _uiState.value.activeOrder?.orderCode ?: return
         if (trimmed.isEmpty()) return
-        val orderCode = _uiState.value.activeOrder?.orderCode ?: "BKS-8839"
-        val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
-        val localMsg = ChatMessage(
-            id = "local-${System.currentTimeMillis()}",
-            fromRider = true,
-            text = trimmed,
-            timestamp = time
-        )
-        _uiState.update { it.copy(chatMessages = it.chatMessages + localMsg) }
 
         viewModelScope.launch {
             repository.sendMessage(orderCode, trimmed)
                 .onSuccess { serverList ->
-                    if (serverList.isNotEmpty()) {
-                        _uiState.update { it.copy(chatMessages = serverList) }
-                    }
+                    _uiState.update { it.copy(chatMessages = serverList) }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(statusBannerMessage = err.message ?: "Message failed") }
                 }
         }
     }
@@ -458,15 +553,18 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(languageLabel = next) }
     }
 
-    fun updateDemoMode(enabled: Boolean, baseUrl: String) {
-        prefs.demoMode = enabled
-        repository.updateBaseUrl(baseUrl.trim())
+    fun updateBaseUrl(baseUrl: String) {
+        val trimmed = baseUrl.trim()
+        if (trimmed.isBlank()) return
+        repository.updateBaseUrl(trimmed)
         _uiState.update {
             it.copy(
-                isDemoMode = enabled,
-                apiBaseUrl = baseUrl.trim(),
-                statusBannerMessage = if (enabled) "Demo Mode enabled" else "Connected to $baseUrl"
+                apiBaseUrl = trimmed,
+                statusBannerMessage = "Server URL updated to $trimmed"
             )
+        }
+        if (_uiState.value.isLoggedIn) {
+            refreshAllData()
         }
     }
 
@@ -474,46 +572,53 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             state.copy(notifications = state.notifications.map { it.copy(unread = false) })
         }
+        viewModelScope.launch {
+            repository.markAllNotificationsRead()
+        }
     }
 
     fun raiseSupportTicket(subject: String, category: String) {
         if (subject.isBlank()) return
-        val newTicket = SupportTicket(
-            id = "TKT-${(1043..1999).random()}",
-            subject = subject.trim(),
-            category = category,
-            status = "Open • Reply in 24h",
-            createdAt = "Just now"
-        )
-        _uiState.update { state ->
-            state.copy(
-                supportTickets = listOf(newTicket) + state.supportTickets,
-                statusBannerMessage = "Ticket ${newTicket.id} raised successfully!"
-            )
+        viewModelScope.launch {
+            repository.createSupportTicket(subject.trim(), category.trim())
+                .onSuccess { ticket ->
+                    _uiState.update { state ->
+                        state.copy(
+                            supportTickets = listOf(ticket) + state.supportTickets,
+                            statusBannerMessage = "Ticket ${ticket.id} submitted!"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(statusBannerMessage = err.message ?: "Could not submit ticket")
+                    }
+                }
         }
     }
 
     fun logout() {
         countdownJob?.cancel()
-        autoOfferJob?.cancel()
-        hasAutoOfferedThisOnlineCycle = false
+        livePollingJob?.cancel()
+        alertedOfferCodes.clear()
         RiderNotificationManager.stopIncomingOrderAlertSoundAndVibration()
         RiderLocationForegroundService.stop(getApplication())
         prefs.clearSession()
         _uiState.update {
-            it.copy(
+            RiderUiState(
                 isLoggedIn = false,
                 isOnline = false,
-                incomingOffer = null,
-                otpSent = false,
-                authPhone = ""
+                darkModeEnabled = it.darkModeEnabled,
+                notificationsEnabled = it.notificationsEnabled,
+                languageLabel = it.languageLabel,
+                apiBaseUrl = it.apiBaseUrl
             )
         }
     }
 
     override fun onCleared() {
         countdownJob?.cancel()
-        autoOfferJob?.cancel()
+        livePollingJob?.cancel()
         RiderNotificationManager.stopIncomingOrderAlertSoundAndVibration()
         super.onCleared()
     }

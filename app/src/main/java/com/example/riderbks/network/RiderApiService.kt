@@ -21,6 +21,9 @@ interface RiderApiService {
     @POST("api/rider/auth/verify-otp")
     suspend fun verifyOtp(@Body body: VerifyOtpRequest): Response<VerifyOtpResponse>
 
+    @GET("api/rider/profile")
+    suspend fun getProfile(): Response<RiderProfileResponse>
+
     @POST("api/rider/kyc")
     suspend fun submitKyc(@Body body: KycSubmitRequest): Response<KycSubmitResponse>
 
@@ -69,4 +72,16 @@ interface RiderApiService {
     suspend fun getEarnings(
         @Query("range") range: String = "today"
     ): Response<EarningsSummaryResponse>
+
+    @GET("api/rider/notifications")
+    suspend fun getNotifications(): Response<RiderNotificationsResponse>
+
+    @POST("api/rider/notifications/read-all")
+    suspend fun markAllNotificationsRead(): Response<GenericSuccessResponse>
+
+    @GET("api/rider/support/tickets")
+    suspend fun getSupportTickets(): Response<RiderSupportTicketsResponse>
+
+    @POST("api/rider/support/tickets")
+    suspend fun createSupportTicket(@Body body: CreateSupportTicketRequest): Response<CreateSupportTicketResponse>
 }

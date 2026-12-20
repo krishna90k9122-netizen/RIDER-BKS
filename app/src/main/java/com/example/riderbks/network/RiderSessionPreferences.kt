@@ -20,7 +20,7 @@ class RiderSessionPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_LOGGED_IN, value).apply()
 
     var isOnline: Boolean
-        get() = prefs.getBoolean(KEY_IS_ONLINE, true)
+        get() = prefs.getBoolean(KEY_IS_ONLINE, false)
         set(value) = prefs.edit().putBoolean(KEY_IS_ONLINE, value).apply()
 
     var notificationsEnabled: Boolean
@@ -44,10 +44,6 @@ class RiderSessionPreferences(context: Context) {
         get() = prefs.getString(KEY_ACTIVE_ORDER_CODE, null)
         set(value) = prefs.edit().putString(KEY_ACTIVE_ORDER_CODE, value).apply()
 
-    var demoMode: Boolean
-        get() = prefs.getBoolean(KEY_DEMO_MODE, true)
-        set(value) = prefs.edit().putBoolean(KEY_DEMO_MODE, value).apply()
-
     fun clearSession() {
         prefs.edit()
             .remove(KEY_TOKEN)
@@ -68,6 +64,5 @@ class RiderSessionPreferences(context: Context) {
         private const val KEY_LANGUAGE = "language_label"
         private const val KEY_BASE_URL = "api_base_url"
         private const val KEY_ACTIVE_ORDER_CODE = "active_order_code"
-        private const val KEY_DEMO_MODE = "demo_mode"
     }
 }

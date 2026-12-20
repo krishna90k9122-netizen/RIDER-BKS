@@ -68,11 +68,10 @@ fun RiderAuthLoginScreen(
     bannerMessage: String?,
     onSendOtp: (String) -> Unit,
     onVerifyOtp: (String) -> Unit,
-    onContinueDemo: () -> Unit,
     onBack: () -> Unit
 ) {
-    var phone by remember { mutableStateOf("9097543210") }
-    var otp by remember { mutableStateOf("1234") }
+    var phone by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -168,30 +167,13 @@ fun RiderAuthLoginScreen(
                 Spacer(Modifier.height(20.dp))
 
                 BksPrimaryButton(
-                    text = if (otpSent) "Verify & Login" else "Send OTP",
+                    text = if (otpSent) "Verify & Continue" else "Send OTP",
                     enabled = !isLoading,
                     onClick = {
                         if (otpSent) onVerifyOtp(otp) else onSendOtp(phone)
                     }
                 )
             }
-
-            Spacer(Modifier.height(20.dp))
-
-            BksOutlinedButton(
-                text = "Explore Demo Rider Dashboard",
-                onClick = onContinueDemo,
-                borderColor = BksYellow.copy(alpha = 0.55f),
-                textColor = BksYellow
-            )
-
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Demo Mode pre-loads Krishna Gupta (BKS12345), live Jamshedpur offers & mock PIN 4829.",
-                color = BksTheme.colors.textMuted,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }
@@ -475,7 +457,8 @@ private fun DocUploadChip(
 @Composable
 fun RiderKycPendingScreen(
     riderName: String,
-    onDemoApprove: () -> Unit,
+    isLoading: Boolean,
+    onCheckStatus: () -> Unit,
     onGoHome: () -> Unit
 ) {
     Column(
@@ -518,11 +501,9 @@ fun RiderKycPendingScreen(
         )
         Spacer(Modifier.height(28.dp))
         BksPrimaryButton(
-            text = "Approve Demo Rider & Go Online",
-            onClick = {
-                onDemoApprove()
-                onGoHome()
-            },
+            text = "Check Verification Status",
+            enabled = !isLoading,
+            onClick = onCheckStatus,
             leadingIcon = Icons.Rounded.VerifiedUser,
             containerColor = BksGreen,
             contentColor = Color.White
