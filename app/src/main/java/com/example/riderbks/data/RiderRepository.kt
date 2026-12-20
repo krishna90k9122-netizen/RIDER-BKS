@@ -47,18 +47,18 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
         }.getOrDefault(fallback)
     }
 
-    suspend fun sendOtp(phone: String): Result<String> = runCatching {
-        val res = RiderNetworkClient.service().sendOtp(SendOtpRequest(phone = phone))
+    suspend fun sendOtp(email: String): Result<String> = runCatching {
+        val res = RiderNetworkClient.service().sendOtp(SendOtpRequest(email = email))
         val body = res.body()
         if (res.isSuccessful && body?.success == true) {
             body.message
         } else {
-            error(parseError(res, "Failed to send OTP"))
+            error(parseError(res, "Failed to send email OTP"))
         }
     }
 
-    suspend fun verifyOtp(phone: String, otp: String): Result<Pair<RiderProfile, Boolean>> = runCatching {
-        val res = RiderNetworkClient.service().verifyOtp(VerifyOtpRequest(phone = phone, otp = otp))
+    suspend fun verifyOtp(email: String, otp: String): Result<Pair<RiderProfile, Boolean>> = runCatching {
+        val res = RiderNetworkClient.service().verifyOtp(VerifyOtpRequest(email = email, otp = otp))
         val body = res.body()
         if (res.isSuccessful && body != null && body.success) {
             prefs.riderToken = body.riderToken
@@ -88,6 +88,7 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
 
     suspend fun submitKyc(
         name: String,
+        phone: String,
         email: String,
         serviceType: ServiceType,
         vehiclePlate: String,
@@ -101,6 +102,7 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
         val res = RiderNetworkClient.service().submitKyc(
             KycSubmitRequest(
                 name = name,
+                phone = phone.ifBlank { null },
                 email = email.ifBlank { null },
                 serviceType = serviceType.apiValue,
                 vehiclePlate = vehiclePlate,

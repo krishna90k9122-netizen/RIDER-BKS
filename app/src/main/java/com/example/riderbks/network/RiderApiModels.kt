@@ -4,19 +4,22 @@ import com.google.gson.annotations.SerializedName
 
 // ---------- Auth & KYC ----------
 data class SendOtpRequest(
-    val phone: String,
-    val email: String? = null
+    val email: String,
+    val phone: String? = null
 )
 
 data class SendOtpResponse(
     val success: Boolean,
     val message: String,
+    val email: String? = null,
+    val emailSent: Boolean = false,
     val expiresInSec: Int = 300
 )
 
 data class VerifyOtpRequest(
-    val phone: String,
+    val email: String,
     val otp: String,
+    val phone: String? = null,
     val fcmToken: String? = null
 )
 
@@ -29,6 +32,7 @@ data class VerifyOtpResponse(
 
 data class KycSubmitRequest(
     val name: String,
+    val phone: String? = null,
     val email: String? = null,
     val serviceType: String, // "BIKE_DELIVERY" | "AUTO_DELIVERY"
     val vehiclePlate: String,

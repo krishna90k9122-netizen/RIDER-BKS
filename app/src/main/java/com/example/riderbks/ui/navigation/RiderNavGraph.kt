@@ -198,10 +198,12 @@ fun RiderNavGraph(
 
                 composable(RiderRoutes.KYC) {
                     RiderKycFormScreen(
+                        initialEmail = state.profile.email.ifBlank { state.authEmail },
                         isLoading = state.isLoading,
-                        onSubmit = { name, _phone, email, serviceType, plate, model, dl, rc, aadhaar4, bankAccount, bankIfsc ->
+                        onSubmit = { name, phone, email, serviceType, plate, model, dl, rc, aadhaar4, bankAccount, bankIfsc ->
                             viewModel.submitKyc(
                                 name = name,
+                                phone = phone,
                                 email = email,
                                 serviceType = serviceType,
                                 vehiclePlate = plate,

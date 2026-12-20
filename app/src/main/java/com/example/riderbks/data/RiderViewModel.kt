@@ -1,6 +1,7 @@
 package com.example.riderbks.data
 
 import android.app.Application
+import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.riderbks.location.RiderLocationForegroundService
@@ -177,14 +178,14 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendOtp(phone: String) {
-        val cleaned = phone.trim()
-        if (cleaned.length < 10) {
-            _uiState.update { it.copy(statusBannerMessage = "Enter a valid 10-digit mobile number") }
+    fun sendOtp(email: String) {
+        val cleaned = email.trim().lowercase()
+        if (cleaned.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(cleaned).matches()) {
+            _uiState.update { it.copy(statusBannerMessage = "Enter a valid email address") }
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, authPhone = cleaned) }
+            _uiState.update { it.copy(isLoading = true, authEmail = cleaned) }
             repository.sendOtp(cleaned)
                 .onSuccess { msg ->
                     _uiState.update {
@@ -200,9 +201,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun verifyOtp(otp: String, onSuccess: (needsKyc: Boolean) -> Unit) {
-        val phone = _uiState.value.authPhone.trim()
-        if (phone.length < 10) {
-            _uiState.update { it.copy(statusBannerMessage = "Enter your mobile number first") }
+        val email = _uiState.value.authEmail.trim().lowercase()
+        if (email.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            _uiState.update { it.copy(statusBannerMessage = "Enter a valid email address first") }
             return
         }
         if (otp.length < 4) {
@@ -211,7 +212,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
-            repository.verifyOtp(phone, otp)
+            repository.verifyOtp(email, otp)
                 .onSuccess { (profile, isNewRider) ->
                     _uiState.update {
                         it.copy(
@@ -220,7 +221,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                             isOnline = false,
                             profile = profile,
                             statusBannerMessage = if (isNewRider) {
-                                "OTP verified! Complete your registration."
+                                "Email verified! Complete your registration."
                             } else {
                                 "Welcome back, ${profile.name}!"
                             }
@@ -228,7 +229,10 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     refreshAllData()
                     startLivePolling()
-                    val needsKyc = isNewRider || profile.vehiclePlate.isBlank() || profile.dlNumber.isBlank()
+                    val needsKyc = isNewRider ||
+                        profile.phone.isBlank() ||
+                        profile.vehiclePlate.isBlank() ||
+                        profile.dlNumber.isBlank()
                     onSuccess(needsKyc)
                 }
                 .onFailure { err ->
@@ -241,6 +245,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     fun submitKyc(
         name: String,
+        phone: String,
         email: String,
         serviceType: ServiceType,
         vehiclePlate: String,
@@ -252,9 +257,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         bankIfsc: String,
         onComplete: (isVerified: Boolean) -> Unit
     ) {
-        if (name.isBlank() || vehiclePlate.isBlank() || dlNumber.isBlank() || rcNumber.isBlank()) {
+        if (name.isBlank() || phone.length < 10 || vehiclePlate.isBlank() || dlNumber.isBlank() || rcNumber.isBlank()) {
             _uiState.update {
-                it.copy(statusBannerMessage = "Name, vehicle plate, DL number & RC number are required")
+                it.copy(statusBannerMessage = "Name, 10-digit mobile, vehicle plate, DL & RC are required")
             }
             return
         }
@@ -262,7 +267,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true) }
             repository.submitKyc(
                 name = name,
-                email = email,
+                phone = phone,
+                email = email.ifBlank { _uiState.value.authEmail },
                 serviceType = serviceType,
                 vehiclePlate = vehiclePlate,
                 vehicleModel = vehicleModel,
@@ -278,6 +284,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         profile = serverRider ?: state.profile.copy(
                             name = name,
+                            phone = phone,
                             email = email,
                             serviceType = serviceType,
                             vehiclePlate = vehiclePlate,

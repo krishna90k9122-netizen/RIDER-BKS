@@ -176,7 +176,7 @@ data class RiderUiState(
     val earnings: EarningsSnapshot = EarningsSnapshot(),
     val notifications: List<RiderNotificationItem> = emptyList(),
     val supportTickets: List<SupportTicket> = emptyList(),
-    val authPhone: String = "",
+    val authEmail: String = "",
     val otpSent: Boolean = false,
     val pinError: String? = null,
     val statusBannerMessage: String? = null,

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -70,7 +71,7 @@ fun RiderAuthLoginScreen(
     onVerifyOtp: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    var phone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var otp by remember { mutableStateOf("") }
 
     Column(
@@ -80,7 +81,7 @@ fun RiderAuthLoginScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        BksTopBar(title = "Rider Login", onBack = onBack)
+        BksTopBar(title = "Rider Email Verification", onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -93,7 +94,7 @@ fun RiderAuthLoginScreen(
             BksWordmark(bksFontSize = 36, riderFontSize = 34, horizontal = true)
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Sign in with your registered mobile number",
+                text = "Verify your email address with a 4-digit OTP",
                 color = BksTheme.colors.textSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -103,22 +104,22 @@ fun RiderAuthLoginScreen(
 
             BksCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Mobile Number",
+                    text = "Email Address",
                     color = BksTheme.colors.textSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = phone,
-                    onValueChange = { if (it.length <= 10) phone = it.filter(Char::isDigit) },
+                    value = email,
+                    onValueChange = { email = it.trim() },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    prefix = { Text("+91 ", color = BksYellow, fontWeight = FontWeight.Bold) },
+                    placeholder = { Text("name@gmail.com") },
                     leadingIcon = {
-                        Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = BksYellow)
+                        Icon(Icons.Rounded.Email, contentDescription = null, tint = BksYellow)
                     },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = BksYellow,
@@ -131,7 +132,7 @@ fun RiderAuthLoginScreen(
                 if (otpSent) {
                     Spacer(Modifier.height(18.dp))
                     Text(
-                        text = "Enter 4-Digit OTP",
+                        text = "Enter 4-Digit Email OTP",
                         color = BksTheme.colors.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -167,10 +168,10 @@ fun RiderAuthLoginScreen(
                 Spacer(Modifier.height(20.dp))
 
                 BksPrimaryButton(
-                    text = if (otpSent) "Verify & Continue" else "Send OTP",
+                    text = if (otpSent) "Verify Email OTP" else "Send Email OTP",
                     enabled = !isLoading,
                     onClick = {
-                        if (otpSent) onVerifyOtp(otp) else onSendOtp(phone)
+                        if (otpSent) onVerifyOtp(otp) else onSendOtp(email)
                     }
                 )
             }
@@ -180,6 +181,7 @@ fun RiderAuthLoginScreen(
 
 @Composable
 fun RiderKycFormScreen(
+    initialEmail: String = "",
     isLoading: Boolean,
     onSubmit: (
         name: String,
@@ -198,7 +200,7 @@ fun RiderKycFormScreen(
 ) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialEmail) }
     var serviceType by remember { mutableStateOf(ServiceType.BIKE_DELIVERY) }
     var plate by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("") }
