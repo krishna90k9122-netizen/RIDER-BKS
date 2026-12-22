@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,8 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Inventory2
@@ -40,8 +39,6 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.TwoWheeler
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.example.riderbks.R
 import com.example.riderbks.data.DeliveryOrder
 import com.example.riderbks.notifications.RiderNotificationManager
+import com.example.riderbks.ui.components.BksSlideCommit
 import com.example.riderbks.ui.theme.BksGreen
 import com.example.riderbks.ui.theme.BksGreenSoft
 import com.example.riderbks.ui.theme.BksRed
@@ -110,12 +108,6 @@ fun IncomingOrderOverlay(
         targetValue = 1.35f,
         animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
         label = "liveDot"
-    )
-    val acceptPulse by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
-        label = "acceptPulse"
     )
 
     Box(
@@ -551,7 +543,7 @@ fun IncomingOrderOverlay(
                 }
             }
 
-            // ---------- BOTTOM ACTION DOCK (Timer Ring + Reject / Accept) ----------
+            // ---------- BOTTOM ACTION DOCK (SlideCommit Accept & Decline + Timer Ring) ----------
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = Color(0xFF11141A),
@@ -561,18 +553,31 @@ fun IncomingOrderOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Compact Timer Row inside Dock
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Countdown Ring Integrated Cleanly into Dock
+                        Column {
+                            Text(
+                                text = if (isUrgent) "Hurry! Offer expiring soon" else "Slide to respond",
+                                color = if (isUrgent) BksRed else Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Ringing active • Auto-expires in ${countdownSec}s",
+                                color = Color(0xFF8B93A1),
+                                fontSize = 11.sp
+                            )
+                        }
+
                         Box(
-                            modifier = Modifier
-                                .size(58.dp),
+                            modifier = Modifier.size(46.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -581,70 +586,53 @@ fun IncomingOrderOverlay(
                                     startAngle = 0f,
                                     sweepAngle = 360f,
                                     useCenter = false,
-                                    style = Stroke(width = 5.dp.toPx())
+                                    style = Stroke(width = 4.5.dp.toPx())
                                 )
                                 drawArc(
                                     color = accentColor,
                                     startAngle = -90f,
                                     sweepAngle = 360f * progress,
                                     useCenter = false,
-                                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                                    style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
                                 )
                             }
                             Text(
                                 text = "${countdownSec}s",
                                 color = if (isUrgent) BksRed else Color.White,
-                                fontSize = 14.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
-
-                        // Reject Button (Sleek Dark-Outlined Red)
-                        Button(
-                            onClick = onReject,
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .height(58.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = BksRedSoft,
-                                contentColor = BksRed
-                            ),
-                            border = BorderStroke(1.4.dp, BksRed.copy(alpha = 0.65f)),
-                            contentPadding = PaddingValues(horizontal = 12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Reject", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        // Accept Button (Vibrant Pulsing Gold Primary CTA)
-                        Button(
-                            onClick = onAccept,
-                            modifier = Modifier
-                                .weight(1.35f)
-                                .height(58.dp)
-                                .scale(acceptPulse),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = BksYellow,
-                                contentColor = Color(0xFF0A0C0F)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp)
-                        ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Accept Order", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                        }
                     }
 
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (isUrgent) "Hurry! Offer expires in $countdownSec seconds"
-                        else "Accept to lock this delivery • Ringing active",
-                        color = if (isUrgent) BksRed else Color(0xFF6B7280),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                    // Primary SlideCommit — Accept Order (Gold -> Green tick morph + landing dip)
+                    BksSlideCommit(
+                        label = "Slide to accept order",
+                        doneLabel = "Accepted",
+                        onConfirm = onAccept,
+                        trackColor = Color(0xFF232014),
+                        handleColor = BksYellow,
+                        handleContentColor = Color(0xFF0A0C0F),
+                        successColor = BksGreen,
+                        successContentColor = Color(0xFF0A0C0F),
+                        dangerColor = BksRed,
+                        height = 58.dp,
+                        icon = Icons.AutoMirrored.Rounded.ArrowForward
+                    )
+
+                    // Secondary SlideCommit — Decline Order (Dark Red -> Red decline morph)
+                    BksSlideCommit(
+                        label = "Slide to decline",
+                        doneLabel = "Declined",
+                        onConfirm = onReject,
+                        trackColor = Color(0xFF261719),
+                        handleColor = BksRed,
+                        handleContentColor = Color.White,
+                        successColor = BksRed,
+                        successContentColor = Color.White,
+                        dangerColor = BksRed,
+                        height = 48.dp,
+                        icon = Icons.Rounded.Close
                     )
                 }
             }
