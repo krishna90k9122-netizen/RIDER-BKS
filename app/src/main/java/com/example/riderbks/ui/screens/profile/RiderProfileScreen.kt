@@ -101,46 +101,73 @@ fun RiderProfileScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BksAvatarInitials(name = profile.name, isOnline = state.isOnline, size = 90.dp)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = profile.name,
-                    color = BksTheme.colors.textPrimary,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Rider ID: ${profile.riderCode}",
-                    color = BksTheme.colors.textSecondary,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (profile.isVerified) BksGreenSoft else BksTheme.colors.cardElevated)
-                        .clickable { onCheckVerificationStatus() }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            // Profile Hero Card with 3-Stat Quick Strip
+            BksCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = BksYellow.copy(alpha = 0.35f),
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Verified,
-                        contentDescription = null,
-                        tint = if (profile.isVerified) BksGreen else BksYellow,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
+                    BksAvatarInitials(name = profile.name, isOnline = state.isOnline, size = 86.dp)
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        text = if (profile.isVerified) "Verified" else "${profile.kycStatus.label} • Tap to Refresh",
-                        color = if (profile.isVerified) BksGreen else BksYellow,
-                        fontSize = 12.sp,
+                        text = profile.name,
+                        color = BksTheme.colors.textPrimary,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Rider ID: ${profile.riderCode.ifBlank { "—" }}",
+                        color = BksTheme.colors.textSecondary,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (profile.isVerified) BksGreenSoft else BksTheme.colors.cardElevated)
+                            .clickable { onCheckVerificationStatus() }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = null,
+                            tint = if (profile.isVerified) BksGreen else BksYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (profile.isVerified) "Verified" else "${profile.kycStatus.label} • Tap to Refresh",
+                            color = if (profile.isVerified) BksGreen else BksYellow,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(BksTheme.colors.background)
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        ProfileMiniStat(label = "Trips", value = profile.totalTrips.toString(), color = BksTheme.colors.textPrimary)
+                        ProfileMiniStat(label = "Wallet", value = "₹${profile.walletBalance.toInt()}", color = BksGreen)
+                        ProfileMiniStat(label = "COD", value = "₹${profile.cashInHand.toInt()}", color = BksYellow)
+                    }
                 }
             }
+
+            ProfileSectionHeader("ACCOUNT & VEHICLE")
 
             // Account & Vehicle Card
             BksCard(
@@ -193,6 +220,8 @@ fun RiderProfileScreen(
                 )
             }
 
+            ProfileSectionHeader("APP PREFERENCES")
+
             // Merged Settings / App Preferences Card
             BksCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -227,6 +256,8 @@ fun RiderProfileScreen(
                     onCheckedChange = onToggleDarkMode
                 )
             }
+
+            ProfileSectionHeader("SUPPORT & SYSTEM")
 
             // Merged Backend, Legal, Support & Logout Card
             BksCard(
@@ -491,4 +522,26 @@ private fun RowDivider() {
         modifier = Modifier.padding(horizontal = 16.dp),
         color = BksTheme.colors.border
     )
+}
+
+@Composable
+private fun ProfileSectionHeader(label: String) {
+    Text(
+        text = label,
+        color = BksTheme.colors.textMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, top = 4.dp)
+    )
+}
+
+@Composable
+private fun ProfileMiniStat(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = color, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = BksTheme.colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
 }

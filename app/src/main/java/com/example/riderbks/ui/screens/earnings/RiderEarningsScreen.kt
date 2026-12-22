@@ -139,63 +139,79 @@ fun RiderEarningsScreen(
             }
         }
 
-        // Earnings Big Total + Mini Green Ascending Bar Chart
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
+        // Earnings Big Total + Mini Green Ascending Bar Chart inside Gradient Hero Card
+        BksCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = BksGreen.copy(alpha = 0.3f),
+            cornerRadius = 22.dp,
+            contentPadding = PaddingValues(18.dp)
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.Bottom) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
                     Text(
-                        text = "₹${snapshot.totalEarnings.toInt()}",
-                        color = BksTheme.colors.textPrimary,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Black
+                        text = "${state.selectedEarningsRange.label} Total",
+                        color = BksTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(bottom = 7.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = null,
-                            tint = BksGreen,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            text = "${snapshot.trendPercent}%",
-                            color = BksGreen,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            text = "₹${snapshot.totalEarnings.toInt()}",
+                            color = BksTheme.colors.textPrimary,
+                            fontSize = 40.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(bottom = 8.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(BksGreen.copy(alpha = 0.16f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowUpward,
+                                contentDescription = null,
+                                tint = BksGreen,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "${snapshot.trendPercent}%",
+                                color = BksGreen,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Cash in hand: ₹${snapshot.cashInHand.toInt()}",
+                        color = BksYellow,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.height(68.dp)
+                ) {
+                    snapshot.chartBars.forEachIndexed { idx, frac ->
+                        Box(
+                            modifier = Modifier
+                                .width(11.dp)
+                                .height((64.dp * frac.coerceIn(0.18f, 1f)))
+                                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                                .background(if (idx == snapshot.chartBars.lastIndex) BksGreen else BksGreen.copy(alpha = 0.55f))
                         )
                     }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Cash in hand: ₹${snapshot.cashInHand.toInt()}",
-                    color = BksYellow,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.height(64.dp)
-            ) {
-                snapshot.chartBars.forEachIndexed { idx, frac ->
-                    Box(
-                        modifier = Modifier
-                            .width(10.dp)
-                            .height((60.dp * frac.coerceIn(0.18f, 1f)))
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (idx == snapshot.chartBars.lastIndex) BksGreen else BksGreen.copy(alpha = 0.65f))
-                    )
                 }
             }
         }
@@ -330,7 +346,15 @@ fun RiderEarningsScreen(
         }
 
         // Transaction List
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (snapshot.transactions.isEmpty()) {
+            BksCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(22.dp)) {
+                Text(
+                    text = "No transactions for ${state.selectedEarningsRange.label.lowercase()} yet. Complete a delivery to see payouts here.",
+                    color = BksTheme.colors.textSecondary,
+                    fontSize = 13.sp
+                )
+            }
+        } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             snapshot.transactions.forEach { tx ->
                 TransactionRow(tx = tx)
             }

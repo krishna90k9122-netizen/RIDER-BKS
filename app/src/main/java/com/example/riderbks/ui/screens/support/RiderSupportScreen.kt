@@ -2,6 +2,7 @@ package com.example.riderbks.ui.screens.support
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,9 +83,10 @@ fun RiderSupportScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(185.dp)
+                    .size(190.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF161A22)),
+                    .background(Color(0xFF161A22))
+                    .border(3.dp, BksYellow.copy(alpha = 0.65f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
