@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -28,14 +29,25 @@ import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.riderbks.data.EarningsRange
@@ -54,9 +66,13 @@ import com.example.riderbks.ui.theme.BksYellowSoft
 @Composable
 fun RiderEarningsScreen(
     state: RiderUiState,
-    onSelectRange: (EarningsRange) -> Unit
+    onSelectRange: (EarningsRange) -> Unit,
+    onRequestPayout: (Int) -> Unit = {},
+    onSettleCod: (Int) -> Unit = {}
 ) {
     val snapshot = state.earnings
+    var showPayoutDialog by remember { mutableStateOf(false) }
+    var showSettleCodDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -228,6 +244,61 @@ fun RiderEarningsScreen(
             }
         }
 
+        // Wallet Payout & COD Settlement Action Card
+        BksCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Wallet Balance", color = BksTheme.colors.textSecondary, fontSize = 11.sp)
+                    Text(
+                        text = "₹${state.profile.walletBalance.toInt()}",
+                        color = BksGreen,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Pending COD", color = BksTheme.colors.textSecondary, fontSize = 11.sp)
+                    Text(
+                        text = "₹${state.profile.cashInHand.toInt()}",
+                        color = BksYellow,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { showPayoutDialog = true },
+                    enabled = !state.isLoading && state.profile.walletBalance >= 50.0,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BksYellow,
+                        contentColor = Color(0xFF0A0C0F)
+                    ),
+                    contentPadding = PaddingValues(vertical = 10.dp)
+                ) {
+                    Text("Withdraw Payout", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { showSettleCodDialog = true },
+                    enabled = !state.isLoading && state.profile.cashInHand > 0.0,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 10.dp)
+                ) {
+                    Text("Settle COD", color = BksTheme.colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         // Recent Transactions Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -256,6 +327,90 @@ fun RiderEarningsScreen(
         }
 
         Spacer(Modifier.height(10.dp))
+    }
+
+    if (showPayoutDialog) {
+        var amountText by remember { mutableStateOf(state.profile.walletBalance.toInt().toString()) }
+        AlertDialog(
+            onDismissRequest = { showPayoutDialog = false },
+            containerColor = BksTheme.colors.surface,
+            title = { Text("Request Bank Payout", color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Available balance: ₹${state.profile.walletBalance.toInt()} (min ₹50)",
+                        color = BksTheme.colors.textSecondary,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it.filter(Char::isDigit) },
+                        label = { Text("Amount (₹)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val amt = amountText.toIntOrNull() ?: 0
+                        onRequestPayout(amt)
+                        showPayoutDialog = false
+                    }
+                ) {
+                    Text("Request Withdraw", color = BksYellow, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPayoutDialog = false }) {
+                    Text("Cancel", color = BksTheme.colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showSettleCodDialog) {
+        var codText by remember { mutableStateOf(state.profile.cashInHand.toInt().toString()) }
+        AlertDialog(
+            onDismissRequest = { showSettleCodDialog = false },
+            containerColor = BksTheme.colors.surface,
+            title = { Text("Settle COD Cash", color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Pending cash in hand: ₹${state.profile.cashInHand.toInt()}",
+                        color = BksTheme.colors.textSecondary,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = codText,
+                        onValueChange = { codText = it.filter(Char::isDigit) },
+                        label = { Text("Amount to settle (₹)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val amt = codText.toIntOrNull() ?: 0
+                        onSettleCod(amt)
+                        showSettleCodDialog = false
+                    }
+                ) {
+                    Text("Mark Settled", color = BksYellow, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSettleCodDialog = false }) {
+                    Text("Cancel", color = BksTheme.colors.textSecondary)
+                }
+            }
+        )
     }
 }
 

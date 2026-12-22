@@ -256,6 +256,35 @@ data class CreateSupportTicketResponse(
     val ticket: RiderSupportTicketDto
 )
 
+// ---------- Order History / KYC Upload / Payout / COD ----------
+data class OrderHistoryResponse(
+    val success: Boolean = true,
+    val orders: List<RiderOrderDto> = emptyList()
+)
+
+data class KycUploadRequest(
+    val docType: String, // "dl" | "rc" | "aadhaar" | "selfie"
+    val imageBase64: String,
+    val mimeType: String = "image/jpeg"
+)
+
+data class KycUploadResponse(
+    val success: Boolean = true,
+    val docType: String = "",
+    val message: String? = null
+)
+
+data class MoneyActionRequest(
+    val amount: Int
+)
+
+data class MoneyActionResponse(
+    val success: Boolean = true,
+    val message: String? = null,
+    val walletBalance: Double = 0.0,
+    val cashInHand: Double = 0.0
+)
+
 data class GenericSuccessResponse(
     val success: Boolean = true,
     val message: String? = null

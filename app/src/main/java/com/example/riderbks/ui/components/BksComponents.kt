@@ -22,10 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -50,7 +50,7 @@ import com.example.riderbks.ui.theme.BksYellow
 
 enum class RiderTab(val route: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Rounded.Home),
-    ORDERS("orders", "Orders", Icons.Rounded.ReceiptLong),
+    ORDERS("orders", "Orders", Icons.AutoMirrored.Rounded.ReceiptLong),
     EARNINGS("earnings", "Earnings", Icons.Rounded.CurrencyRupee),
     PROFILE("profile", "Profile", Icons.Rounded.AccountCircle)
 }

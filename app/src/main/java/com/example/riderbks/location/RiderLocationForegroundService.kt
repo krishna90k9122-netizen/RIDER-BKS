@@ -27,7 +27,30 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+data class RiderLiveGps(
+    val lat: Double,
+    val lng: Double,
+    val heading: Float = 0f,
+    val speedKmh: Float = 0f
+)
+
+/**
+ * In-process live GPS bus allowing RiderViewModel & ActiveTripScreen to observe
+ * real non-mock coordinates pushed by RiderLocationForegroundService.
+ */
+object RiderLocationBus {
+    private val _latestLocation = MutableStateFlow<RiderLiveGps?>(null)
+    val latestLocation: StateFlow<RiderLiveGps?> = _latestLocation.asStateFlow()
+
+    fun publish(gps: RiderLiveGps) {
+        _latestLocation.value = gps
+    }
+}
 
 /**
  * Background GPS tracking foreground service.
@@ -55,18 +78,30 @@ class RiderLocationForegroundService : Service() {
                 return
             }
 
+            val speedKmh = (location.speed * 3.6f).coerceAtLeast(0f)
+            val heading = if (location.hasBearing()) location.bearing else 0f
+
+            // Stream live GPS straight into UI state
+            RiderLocationBus.publish(
+                RiderLiveGps(
+                    lat = location.latitude,
+                    lng = location.longitude,
+                    heading = heading,
+                    speedKmh = speedKmh
+                )
+            )
+
             if (prefs.riderToken.isNullOrBlank()) {
                 return
             }
 
-            val speedKmh = (location.speed * 3.6f).coerceAtLeast(0f)
             scope.launch {
                 try {
                     RiderNetworkClient.service().pushLocation(
                         LocationUpdateRequest(
                             lat = location.latitude,
                             lng = location.longitude,
-                            heading = if (location.hasBearing()) location.bearing else 0f,
+                            heading = heading,
                             speedKmh = speedKmh,
                             orderId = activeOrderId
                         )

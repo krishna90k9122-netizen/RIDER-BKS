@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material3.AlertDialog
@@ -130,7 +130,7 @@ fun RiderSupportScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Chat,
+                            imageVector = Icons.AutoMirrored.Rounded.Chat,
                             contentDescription = null,
                             tint = BksBlue,
                             modifier = Modifier.size(26.dp)

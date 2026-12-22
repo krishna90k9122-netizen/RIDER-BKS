@@ -23,8 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -200,7 +200,7 @@ fun ActiveTripScreen(
                 onClick = { recenterTick++ }
             )
             FloatingMapAction(
-                icon = Icons.Rounded.Chat,
+                icon = Icons.AutoMirrored.Rounded.Chat,
                 contentDesc = "Chat Customer",
                 tint = BksYellow,
                 onClick = onOpenChat

@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.riderbks.location.RiderLocationBus
 import com.example.riderbks.location.RiderLocationForegroundService
 import com.example.riderbks.network.RiderSessionPreferences
 import com.example.riderbks.notifications.RiderNotificationManager
@@ -40,6 +41,13 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     private val alertedOfferCodes = mutableSetOf<String>()
 
     init {
+        viewModelScope.launch {
+            RiderLocationBus.latestLocation.collect { gps ->
+                if (gps != null) {
+                    _uiState.update { it.copy(riderLat = gps.lat, riderLng = gps.lng) }
+                }
+            }
+        }
         if (hasValidSession) {
             refreshAllData()
             startLivePolling()
@@ -86,10 +94,89 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             refreshActiveOrder()
+            refreshCompletedOrders()
             refreshOffers(autoAlertNew = false)
             selectEarningsRange(_uiState.value.selectedEarningsRange)
             refreshNotifications()
             refreshSupportTickets()
+        }
+    }
+
+    fun refreshCompletedOrders() {
+        viewModelScope.launch {
+            repository.fetchCompletedOrders()
+                .onSuccess { list ->
+                    _uiState.update { it.copy(completedOrdersList = list) }
+                }
+        }
+    }
+
+    fun uploadKycDocument(
+        docType: String,
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.uploadKycDocument(docType, imageBase64, mimeType)
+                .onSuccess { msg ->
+                    _uiState.update { it.copy(statusBannerMessage = msg) }
+                    onResult(true)
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(statusBannerMessage = err.message ?: "Upload failed") }
+                    onResult(false)
+                }
+        }
+    }
+
+    fun requestPayout(amount: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            repository.requestPayout(amount)
+                .onSuccess { res ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            profile = state.profile.copy(
+                                walletBalance = res.walletBalance,
+                                cashInHand = res.cashInHand
+                            ),
+                            statusBannerMessage = res.message ?: "Payout requested!"
+                        )
+                    }
+                    selectEarningsRange(_uiState.value.selectedEarningsRange)
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusBannerMessage = err.message ?: "Payout failed")
+                    }
+                }
+        }
+    }
+
+    fun settleCod(amount: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            repository.settleCod(amount)
+                .onSuccess { res ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            profile = state.profile.copy(
+                                walletBalance = res.walletBalance,
+                                cashInHand = res.cashInHand
+                            ),
+                            statusBannerMessage = res.message ?: "COD settled!"
+                        )
+                    }
+                    selectEarningsRange(_uiState.value.selectedEarningsRange)
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, statusBannerMessage = err.message ?: "COD settlement failed")
+                    }
+                }
         }
     }
 

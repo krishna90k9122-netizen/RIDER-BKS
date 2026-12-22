@@ -23,11 +23,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.riderbks.data.RiderViewModel
+import com.example.riderbks.location.BatteryOptimizationHelper
 import com.example.riderbks.ui.components.BksBottomNavBar
 import com.example.riderbks.ui.components.RiderTab
 import com.example.riderbks.ui.screens.auth.RiderAuthLoginScreen
@@ -35,13 +37,11 @@ import com.example.riderbks.ui.screens.auth.RiderKycFormScreen
 import com.example.riderbks.ui.screens.auth.RiderKycPendingScreen
 import com.example.riderbks.ui.screens.chat.RiderChatSheet
 import com.example.riderbks.ui.screens.earnings.RiderEarningsScreen
-import com.example.riderbks.ui.screens.features.KeyFeaturesScreen
 import com.example.riderbks.ui.screens.home.RiderHomeScreen
 import com.example.riderbks.ui.screens.onboarding.RiderOnboardingScreen
 import com.example.riderbks.ui.screens.order.IncomingOrderOverlay
 import com.example.riderbks.ui.screens.orders.RiderOrdersScreen
 import com.example.riderbks.ui.screens.profile.RiderProfileScreen
-import com.example.riderbks.ui.screens.settings.RiderSettingsScreen
 import com.example.riderbks.ui.screens.splash.RiderSplashScreen
 import com.example.riderbks.ui.screens.support.RiderSupportScreen
 import com.example.riderbks.ui.screens.trip.ActiveTripScreen
@@ -59,15 +59,14 @@ object RiderRoutes {
     const val EARNINGS = "earnings"
     const val PROFILE = "profile"
     const val ACTIVE_TRIP = "active_trip"
-    const val SETTINGS = "settings"
     const val SUPPORT = "support"
-    const val FEATURES = "features"
 }
 
 @Composable
 fun RiderNavGraph(
     viewModel: RiderViewModel
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val state by viewModel.uiState.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -79,6 +78,7 @@ fun RiderNavGraph(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
         viewModel.toggleOnline(true)
+        BatteryOptimizationHelper.requestIgnoreOptimizations(context)
     }
 
     fun requestOnlineWithPermissions(targetOnline: Boolean) {
@@ -200,6 +200,9 @@ fun RiderNavGraph(
                     RiderKycFormScreen(
                         initialEmail = state.profile.email.ifBlank { state.authEmail },
                         isLoading = state.isLoading,
+                        onUploadDocument = { docType, base64, onDone ->
+                            viewModel.uploadKycDocument(docType, base64, onResult = onDone)
+                        },
                         onSubmit = { name, phone, email, serviceType, plate, model, dl, rc, aadhaar4, bankAccount, bankIfsc ->
                             viewModel.submitKyc(
                                 name = name,
@@ -266,7 +269,8 @@ fun RiderNavGraph(
                     RiderOrdersScreen(
                         state = state,
                         onOpenOffer = { offer -> viewModel.triggerIncomingOrder(offer) },
-                        onResumeActive = { navController.navigate(RiderRoutes.ACTIVE_TRIP) }
+                        onResumeActive = { navController.navigate(RiderRoutes.ACTIVE_TRIP) },
+                        onRefreshHistory = viewModel::refreshCompletedOrders
                     )
                 }
 
@@ -302,7 +306,9 @@ fun RiderNavGraph(
                 composable(RiderRoutes.EARNINGS) {
                     RiderEarningsScreen(
                         state = state,
-                        onSelectRange = viewModel::selectEarningsRange
+                        onSelectRange = viewModel::selectEarningsRange,
+                        onRequestPayout = viewModel::requestPayout,
+                        onSettleCod = viewModel::settleCod
                     )
                 }
 
@@ -326,19 +332,6 @@ fun RiderNavGraph(
                     )
                 }
 
-                composable(RiderRoutes.SETTINGS) {
-                    RiderSettingsScreen(
-                        state = state,
-                        onToggleOnline = ::requestOnlineWithPermissions,
-                        onToggleNotifications = viewModel::toggleNotifications,
-                        onToggleDarkMode = viewModel::toggleDarkMode,
-                        onCycleLanguage = viewModel::cycleLanguage,
-                        onUpdateBaseUrl = viewModel::updateBaseUrl,
-                        onOpenSupport = { navController.navigate(RiderRoutes.SUPPORT) },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
                 composable(RiderRoutes.SUPPORT) {
                     RiderSupportScreen(
                         tickets = state.supportTickets,
@@ -346,10 +339,6 @@ fun RiderNavGraph(
                         onOpenChat = { showChatSheet = true },
                         onBack = { navController.popBackStack() }
                     )
-                }
-
-                composable(RiderRoutes.FEATURES) {
-                    KeyFeaturesScreen(onBack = { navController.popBackStack() })
                 }
             }
         }

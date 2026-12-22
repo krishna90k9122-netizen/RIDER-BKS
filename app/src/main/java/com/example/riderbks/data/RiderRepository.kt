@@ -3,6 +3,9 @@ package com.example.riderbks.data
 import com.example.riderbks.network.AvailabilityRequest
 import com.example.riderbks.network.CreateSupportTicketRequest
 import com.example.riderbks.network.KycSubmitRequest
+import com.example.riderbks.network.KycUploadRequest
+import com.example.riderbks.network.MoneyActionRequest
+import com.example.riderbks.network.MoneyActionResponse
 import com.example.riderbks.network.RiderNetworkClient
 import com.example.riderbks.network.RiderOrderDto
 import com.example.riderbks.network.RiderProfileDto
@@ -156,6 +159,51 @@ class RiderRepository(private val prefs: RiderSessionPreferences) {
             order
         } else {
             error(parseError(res, "Failed to load active order"))
+        }
+    }
+
+    suspend fun fetchCompletedOrders(): Result<List<DeliveryOrder>> = runCatching {
+        val res = RiderNetworkClient.service().getOrderHistory()
+        if (res.isSuccessful) {
+            res.body()?.orders?.map { it.toDomain() }.orEmpty()
+        } else {
+            error(parseError(res, "Failed to load order history"))
+        }
+    }
+
+    suspend fun uploadKycDocument(
+        docType: String,
+        imageBase64: String,
+        mimeType: String = "image/jpeg"
+    ): Result<String> = runCatching {
+        val res = RiderNetworkClient.service().uploadKycDocument(
+            KycUploadRequest(docType = docType, imageBase64 = imageBase64, mimeType = mimeType)
+        )
+        val body = res.body()
+        if (res.isSuccessful && body?.success == true) {
+            body.message ?: "Document uploaded"
+        } else {
+            error(parseError(res, "Failed to upload document"))
+        }
+    }
+
+    suspend fun requestPayout(amount: Int): Result<MoneyActionResponse> = runCatching {
+        val res = RiderNetworkClient.service().requestPayout(MoneyActionRequest(amount = amount))
+        val body = res.body()
+        if (res.isSuccessful && body != null && body.success) {
+            body
+        } else {
+            error(parseError(res, "Payout request failed"))
+        }
+    }
+
+    suspend fun settleCod(amount: Int): Result<MoneyActionResponse> = runCatching {
+        val res = RiderNetworkClient.service().settleCod(MoneyActionRequest(amount = amount))
+        val body = res.body()
+        if (res.isSuccessful && body != null && body.success) {
+            body
+        } else {
+            error(parseError(res, "COD settlement failed"))
         }
     }
 

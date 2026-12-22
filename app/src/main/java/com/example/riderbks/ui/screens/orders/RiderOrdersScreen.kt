@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -52,10 +53,15 @@ import com.example.riderbks.ui.theme.BksYellowSoft
 fun RiderOrdersScreen(
     state: RiderUiState,
     onOpenOffer: (DeliveryOrder) -> Unit,
-    onResumeActive: () -> Unit
+    onResumeActive: () -> Unit,
+    onRefreshHistory: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Offers", "Active", "Completed")
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 2) onRefreshHistory()
+    }
 
     Column(
         modifier = Modifier

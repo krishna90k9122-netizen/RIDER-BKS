@@ -27,6 +27,9 @@ interface RiderApiService {
     @POST("api/rider/kyc")
     suspend fun submitKyc(@Body body: KycSubmitRequest): Response<KycSubmitResponse>
 
+    @POST("api/rider/kyc/upload")
+    suspend fun uploadKycDocument(@Body body: KycUploadRequest): Response<KycUploadResponse>
+
     @PATCH("api/rider/availability")
     suspend fun updateAvailability(@Body body: AvailabilityRequest): Response<AvailabilityResponse>
 
@@ -41,6 +44,9 @@ interface RiderApiService {
 
     @GET("api/rider/orders/active")
     suspend fun getActiveOrder(): Response<ActiveOrderResponse>
+
+    @GET("api/rider/orders/history")
+    suspend fun getOrderHistory(): Response<OrderHistoryResponse>
 
     @POST("api/rider/orders/{orderCode}/accept")
     suspend fun acceptOrder(@Path("orderCode") orderCode: String): Response<AcceptOrderResponse>
@@ -72,6 +78,12 @@ interface RiderApiService {
     suspend fun getEarnings(
         @Query("range") range: String = "today"
     ): Response<EarningsSummaryResponse>
+
+    @POST("api/rider/earnings/payout")
+    suspend fun requestPayout(@Body body: MoneyActionRequest): Response<MoneyActionResponse>
+
+    @POST("api/rider/earnings/settle-cod")
+    suspend fun settleCod(@Body body: MoneyActionRequest): Response<MoneyActionResponse>
 
     @GET("api/rider/notifications")
     suspend fun getNotifications(): Response<RiderNotificationsResponse>
