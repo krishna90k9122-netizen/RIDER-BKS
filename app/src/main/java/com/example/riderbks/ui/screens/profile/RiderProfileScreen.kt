@@ -83,6 +83,7 @@ fun RiderProfileScreen(
     var detailDialog by remember { mutableStateOf<Pair<String, List<Pair<String, String>>>?>(null) }
     var infoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showServerDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -274,7 +275,7 @@ fun RiderProfileScreen(
                     title = "Logout",
                     iconTint = BksRed,
                     titleColor = BksRed,
-                    onClick = onLogout
+                    onClick = { showLogoutConfirm = true }
                 )
             }
 
@@ -368,6 +369,39 @@ fun RiderProfileScreen(
             confirmButton = {
                 TextButton(onClick = { infoDialog = null }) {
                     Text("OK", color = BksYellow, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            containerColor = BksTheme.colors.surface,
+            title = { Text("Logout?", color = BksTheme.colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = if (state.activeOrder != null) {
+                        "You still have an active delivery (${state.activeOrder.orderCode}). Are you sure you want to logout?"
+                    } else {
+                        "You will be switched Offline and signed out of BKS Rider."
+                    },
+                    color = BksTheme.colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirm = false
+                        onLogout()
+                    }
+                ) {
+                    Text("Logout", color = BksRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text("Cancel", color = BksTheme.colors.textSecondary)
                 }
             }
         )

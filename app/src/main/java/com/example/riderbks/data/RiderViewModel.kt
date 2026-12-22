@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.riderbks.location.RiderLocationBus
 import com.example.riderbks.location.RiderLocationForegroundService
+import com.example.riderbks.network.NetworkMonitor
 import com.example.riderbks.network.RiderSessionPreferences
 import com.example.riderbks.notifications.RiderNotificationManager
 import kotlinx.coroutines.Job
@@ -41,6 +42,20 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     private val alertedOfferCodes = mutableSetOf<String>()
 
     init {
+        viewModelScope.launch {
+            var wasDisconnected = false
+            NetworkMonitor.observeConnectivity(application).collect { online ->
+                _uiState.update { it.copy(isConnected = online) }
+                if (!online) {
+                    wasDisconnected = true
+                } else if (wasDisconnected) {
+                    wasDisconnected = false
+                    if (_uiState.value.isLoggedIn) {
+                        refreshAllData()
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             RiderLocationBus.latestLocation.collect { gps ->
                 if (gps != null) {
@@ -595,15 +610,17 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun advanceActiveOrder(deliveryPin: String? = null) {
         val current = _uiState.value.activeOrder ?: return
         val next = current.status.nextStatus() ?: return
+        if (_uiState.value.isLoading) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(pinError = null) }
+            _uiState.update { it.copy(pinError = null, isLoading = true) }
             repository.advanceStatus(current.orderCode, next, deliveryPin)
                 .onSuccess { (updated, credited) ->
                     if (next == OrderStatus.DELIVERED) {
                         val earned = credited ?: updated.riderEarning
                         _uiState.update { state ->
                             state.copy(
+                                isLoading = false,
                                 activeOrder = null,
                                 inProgressCount = 0,
                                 deliveredToday = state.deliveredToday + 1,
@@ -620,6 +637,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         _uiState.update { state ->
                             state.copy(
+                                isLoading = false,
                                 activeOrder = updated,
                                 statusBannerMessage = "Status updated: ${updated.status.label}"
                             )
@@ -629,6 +647,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(
+                            isLoading = false,
                             pinError = err.message ?: "Status update failed",
                             statusBannerMessage = err.message
                         )

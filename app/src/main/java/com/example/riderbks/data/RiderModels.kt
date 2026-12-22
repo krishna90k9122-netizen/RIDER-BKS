@@ -157,6 +157,7 @@ data class SupportTicket(
 
 data class RiderUiState(
     val isLoading: Boolean = false,
+    val isConnected: Boolean = true,
     val isLoggedIn: Boolean = false,
     val isOnline: Boolean = false,
     val darkModeEnabled: Boolean = true,

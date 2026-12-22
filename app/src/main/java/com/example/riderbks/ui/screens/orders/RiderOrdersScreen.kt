@@ -23,8 +23,10 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,12 +51,14 @@ import com.example.riderbks.ui.theme.BksTheme
 import com.example.riderbks.ui.theme.BksYellow
 import com.example.riderbks.ui.theme.BksYellowSoft
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RiderOrdersScreen(
     state: RiderUiState,
     onOpenOffer: (DeliveryOrder) -> Unit,
     onResumeActive: () -> Unit,
-    onRefreshHistory: () -> Unit = {}
+    onRefreshHistory: () -> Unit = {},
+    onRefreshAll: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Offers", "Active", "Completed")
@@ -101,6 +105,11 @@ fun RiderOrdersScreen(
             }
         }
 
+        PullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = onRefreshAll,
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
@@ -173,6 +182,7 @@ fun RiderOrdersScreen(
                     }
                 }
             }
+        }
         }
     }
 }

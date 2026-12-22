@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -39,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,11 +64,13 @@ import com.example.riderbks.ui.theme.BksTheme
 import com.example.riderbks.ui.theme.BksYellow
 import com.example.riderbks.ui.theme.BksYellowSoft
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RiderHomeScreen(
     state: RiderUiState,
     onToggleOnline: (Boolean) -> Unit,
     onCheckVerificationStatus: () -> Unit,
+    onRefresh: () -> Unit = {},
     onOpenKyc: () -> Unit,
     onOpenOrderOffer: (DeliveryOrder) -> Unit,
     onSeeAllOrders: () -> Unit,
@@ -76,11 +80,17 @@ fun RiderHomeScreen(
 ) {
     var showNotifications by remember { mutableStateOf(false) }
 
-    Column(
+    PullToRefreshBox(
+        isRefreshing = state.isLoading,
+        onRefresh = onRefresh,
         modifier = Modifier
             .fillMaxSize()
             .background(BksTheme.colors.background)
             .statusBarsPadding()
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -505,6 +515,7 @@ fun RiderHomeScreen(
         }
 
         Spacer(Modifier.height(10.dp))
+    }
     }
 
     if (showNotifications) {

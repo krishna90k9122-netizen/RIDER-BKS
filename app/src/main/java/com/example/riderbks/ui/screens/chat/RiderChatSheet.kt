@@ -1,6 +1,8 @@
 package com.example.riderbks.ui.screens.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -102,6 +105,36 @@ fun RiderChatSheet(
                             )
                         }
                     }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Rider-safe one-tap quick replies
+            val quickReplies = listOf(
+                "I'm at pickup gate",
+                "Reaching in 5 mins",
+                "Please come outside",
+                "Call me if needed"
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quickReplies.forEach { reply ->
+                    Text(
+                        text = reply,
+                        color = BksYellow,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(BksTheme.colors.cardElevated)
+                            .clickable { onSendMessage(reply) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
                 }
             }
 

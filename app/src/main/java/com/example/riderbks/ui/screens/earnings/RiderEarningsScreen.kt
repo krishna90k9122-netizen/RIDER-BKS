@@ -32,11 +32,13 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,22 +65,30 @@ import com.example.riderbks.ui.theme.BksTheme
 import com.example.riderbks.ui.theme.BksYellow
 import com.example.riderbks.ui.theme.BksYellowSoft
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RiderEarningsScreen(
     state: RiderUiState,
     onSelectRange: (EarningsRange) -> Unit,
     onRequestPayout: (Int) -> Unit = {},
-    onSettleCod: (Int) -> Unit = {}
+    onSettleCod: (Int) -> Unit = {},
+    onRefresh: () -> Unit = {}
 ) {
     val snapshot = state.earnings
     var showPayoutDialog by remember { mutableStateOf(false) }
     var showSettleCodDialog by remember { mutableStateOf(false) }
 
-    Column(
+    PullToRefreshBox(
+        isRefreshing = state.isLoading,
+        onRefresh = onRefresh,
         modifier = Modifier
             .fillMaxSize()
             .background(BksTheme.colors.background)
             .statusBarsPadding()
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -327,6 +337,7 @@ fun RiderEarningsScreen(
         }
 
         Spacer(Modifier.height(10.dp))
+    }
     }
 
     if (showPayoutDialog) {

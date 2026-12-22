@@ -1,7 +1,9 @@
 package com.example.riderbks.ui.screens.trip
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +29,9 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.TwoWheeler
@@ -41,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +78,7 @@ fun ActiveTripScreen(
     order: DeliveryOrder,
     riderLat: Double,
     riderLng: Double,
+    isLoading: Boolean = false,
     pinError: String?,
     showSuccessModal: Boolean,
     lastEarned: Double,
@@ -80,8 +88,18 @@ fun ActiveTripScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var recenterTick by remember { mutableIntStateOf(0) }
     var pinInput by remember { mutableStateOf("") }
+
+    // Keep screen awake while navigating an active delivery
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     val isHeadingToDrop = order.status in listOf(
         OrderStatus.PARCEL_PICKED_UP,
@@ -313,6 +331,62 @@ fun ActiveTripScreen(
                     Text("Deliver", color = BksTheme.colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
 
+                Spacer(Modifier.height(12.dp))
+
+                // Current Target Address & Parcel Summary Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(BksTheme.colors.card)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = null,
+                            tint = if (isHeadingToDrop) BksRed else BksYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isHeadingToDrop) "DROP: ${order.dropAddress}" else "PICKUP: ${order.pickupAddress}",
+                            color = BksTheme.colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Inventory2,
+                                contentDescription = null,
+                                tint = BksYellow,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "${order.parcelWeightKg} kg • ${order.parcelNote}",
+                                color = BksTheme.colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = if (order.paymentMethod.equals("CASH", true)) "COD ₹${order.riderPayableAmount.toInt()}" else "PREPAID",
+                            color = if (order.paymentMethod.equals("CASH", true)) BksYellow else BksGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 // Cash Collect & 4-Digit Delivery PIN Card (Only shown at NEAR_DESTINATION)
                 if (order.status == OrderStatus.NEAR_DESTINATION) {
                     Spacer(Modifier.height(14.dp))
@@ -364,8 +438,10 @@ fun ActiveTripScreen(
                 Spacer(Modifier.height(16.dp))
 
                 BksPrimaryButton(
-                    text = order.status.nextCtaLabel(),
+                    text = if (isLoading) "Updating..." else order.status.nextCtaLabel(),
+                    enabled = !isLoading,
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (order.status == OrderStatus.NEAR_DESTINATION) {
                             onAdvanceStatus(pinInput)
                         } else {
